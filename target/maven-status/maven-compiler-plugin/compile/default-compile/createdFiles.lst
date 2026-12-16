@@ -1,0 +1,13 @@
+com/modoc/domain/entity/Orden$OrdenBuilder.class
+com/modoc/domain/repository/PartidaMaterialRepository.class
+com/modoc/domain/entity/PartidaMaterial$PartidaMaterialBuilder.class
+com/modoc/domain/repository/PartidaHorasRepository.class
+com/modoc/domain/entity/PartidaHoras$PartidaHorasBuilder.class
+com/modoc/domain/repository/OrdenRepository.class
+com/modoc/domain/entity/EstatusOrden.class
+com/modoc/domain/entity/Orden.class
+com/modoc/domain/entity/PartidaMaterial.class
+com/modoc/domain/entity/Unidad.class
+com/modoc/domain/DomainApplication.class
+com/modoc/domain/entity/TipoOrden.class
+com/modoc/domain/entity/PartidaHoras.class

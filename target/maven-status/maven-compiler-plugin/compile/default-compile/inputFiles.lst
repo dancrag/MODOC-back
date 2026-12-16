@@ -1,0 +1,10 @@
+/Users/danielcruzaguillon/experiments/MODOC/domain/src/main/java/com/modoc/domain/DomainApplication.java
+/Users/danielcruzaguillon/experiments/MODOC/domain/src/main/java/com/modoc/domain/entity/EstatusOrden.java
+/Users/danielcruzaguillon/experiments/MODOC/domain/src/main/java/com/modoc/domain/entity/Orden.java
+/Users/danielcruzaguillon/experiments/MODOC/domain/src/main/java/com/modoc/domain/entity/PartidaHoras.java
+/Users/danielcruzaguillon/experiments/MODOC/domain/src/main/java/com/modoc/domain/entity/PartidaMaterial.java
+/Users/danielcruzaguillon/experiments/MODOC/domain/src/main/java/com/modoc/domain/entity/TipoOrden.java
+/Users/danielcruzaguillon/experiments/MODOC/domain/src/main/java/com/modoc/domain/entity/Unidad.java
+/Users/danielcruzaguillon/experiments/MODOC/domain/src/main/java/com/modoc/domain/repository/OrdenRepository.java
+/Users/danielcruzaguillon/experiments/MODOC/domain/src/main/java/com/modoc/domain/repository/PartidaHorasRepository.java
+/Users/danielcruzaguillon/experiments/MODOC/domain/src/main/java/com/modoc/domain/repository/PartidaMaterialRepository.java
