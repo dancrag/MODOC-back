@@ -7,6 +7,7 @@ import lombok.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.ArrayList;
 
 @Data
 @NoArgsConstructor
@@ -25,4 +26,10 @@ public class OrdenDTO {
     private BigDecimal iva;
     private BigDecimal total;
     private String motivoRechazo;
+    
+    @Builder.Default
+    private List<PartidaMaterialDTO> partidasMaterial = new ArrayList<>();
+    
+    @Builder.Default
+    private List<PartidaHorasDTO> partidasHoras = new ArrayList<>();
 }

@@ -3,6 +3,7 @@ package com.modoc.domain.controller;
 import com.modoc.domain.dto.LoginRequest;
 import com.modoc.domain.dto.LoginResponse;
 import com.modoc.domain.dto.RegisterRequest;
+import com.modoc.domain.dto.UsuarioResponse;
 import com.modoc.domain.entity.User;
 import com.modoc.domain.entity.Rol;
 import com.modoc.domain.repository.UserRepository;
@@ -45,8 +46,6 @@ public class AuthController {
                     });
             
             System.out.println("✓ Usuario encontrado: " + user.getUsuario());
-            System.out.println("  - Password hash en BD: " + user.getPassword().substring(0, 20) + "...");
-            System.out.println("  - Contraseña proporcionada: " + request.getPassword());
             
             if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
                 System.out.println("❌ Contraseña NO coincide");
@@ -81,7 +80,7 @@ public class AuthController {
      * POST /auth/register - Registra nuevo usuario
      */
     @PostMapping("/register")
-    public ResponseEntity<User> register(@RequestBody RegisterRequest request) {
+    public ResponseEntity<UsuarioResponse> register(@RequestBody RegisterRequest request) {
         try {
             if (userRepository.findByUsuario(request.getUsuario()).isPresent()) {
                 return ResponseEntity.status(HttpStatus.CONFLICT).build();
@@ -96,7 +95,7 @@ public class AuthController {
                     .build();
             
             User savedUser = userRepository.save(user);
-            return ResponseEntity.status(HttpStatus.CREATED).body(savedUser);
+            return ResponseEntity.status(HttpStatus.CREATED).body(UsuarioResponse.from(savedUser));
         } catch (Exception e) {
             return ResponseEntity.badRequest().build();
         }
@@ -106,7 +105,7 @@ public class AuthController {
      * GET /auth/me - Retorna usuario actual (requiere token)
      */
     @GetMapping("/me")
-    public ResponseEntity<User> getCurrentUser(@RequestHeader("Authorization") String authHeader) {
+    public ResponseEntity<UsuarioResponse> getCurrentUser(@RequestHeader("Authorization") String authHeader) {
         try {
             String token = authHeader.replace("Bearer ", "");
             String usuario = jwtTokenProvider.getUserFromToken(token);
@@ -114,7 +113,7 @@ public class AuthController {
             User user = userRepository.findByUsuario(usuario)
                     .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
             
-            return ResponseEntity.ok(user);
+            return ResponseEntity.ok(UsuarioResponse.from(user));
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }

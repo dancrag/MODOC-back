@@ -1,0 +1,27 @@
+# Salidas de compilación y datos locales: no entran en la imagen
+target/
+data/
+*.mv.db
+*.trace.db
+HELP.md
+
+# IDEs y sistema
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+.settings/
+.project
+.classpath
+.factorypath
+.DS_Store
+
+# Git y Docker
+.git
+.gitignore
+.gitattributes
+.dockerignore
+Dockerfile
+docker-compose.yml
+DOCKER.md

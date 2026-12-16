@@ -21,10 +21,58 @@ public class OrdenService {
     
     /**
      * Crea una nueva orden en estado BORRADOR
+     * Genera automáticamente el folio en formato OC-YYYY-NNNN
+     * Vincula cada partida a la orden (relación bidireccional)
      */
     public Orden createOrden(Orden orden) {
+        // Generar folio automáticamente
+        String folio = generarFolio();
+        orden.setFolio(folio);
         orden.setEstatus(EstatusOrden.BORRADOR);
+        
+        // Vincular partidas a la orden (relación bidireccional)
+        if (orden.getPartidasMaterial() != null) {
+            for (var partida : orden.getPartidasMaterial()) {
+                partida.setOrden(orden);
+            }
+        }
+        
+        if (orden.getPartidasHoras() != null) {
+            for (var partida : orden.getPartidasHoras()) {
+                partida.setOrden(orden);
+            }
+        }
+        
+        // Totales calculados en el servidor (se ignoran los enviados por el cliente)
+        calcularTotales(orden);
+        
         return ordenRepository.save(orden);
+    }
+    
+    /**
+     * Calcula el importe de cada partida y los totales (subtotal, IVA, total) de la orden
+     */
+    private void calcularTotales(Orden orden) {
+        if (orden.getPartidasMaterial() != null) {
+            orden.getPartidasMaterial().forEach(p -> p.calcularImporte());
+        }
+        if (orden.getPartidasHoras() != null) {
+            orden.getPartidasHoras().forEach(p -> p.calcularImporte());
+        }
+        orden.recalcularTotales();
+    }
+    
+    /**
+     * Genera un folio único en formato OC-YYYY-NNNN
+     */
+    private String generarFolio() {
+        int year = java.time.LocalDate.now().getYear();
+        String prefijo = "OC-" + year + "-";
+        // Usa el folio más alto del año (no el conteo) para no repetir folios tras borrar órdenes
+        int ultimo = ordenRepository.findTopByFolioStartingWithOrderByFolioDesc(prefijo)
+                .map(o -> Integer.parseInt(o.getFolio().substring(prefijo.length())))
+                .orElse(0);
+        return String.format("OC-%d-%04d", year, ultimo + 1);
     }
     
     /**
@@ -64,9 +112,25 @@ public class OrdenService {
         orden.setFechaSolicitud(ordenActualizada.getFechaSolicitud());
         orden.setFechaRequerida(ordenActualizada.getFechaRequerida());
         orden.setObservaciones(ordenActualizada.getObservaciones());
-        orden.setPartidasMaterial(ordenActualizada.getPartidasMaterial());
-        orden.setPartidasHoras(ordenActualizada.getPartidasHoras());
-        orden.recalcularTotales();
+        // Reemplazar partidas dentro de las colecciones gestionadas (orphanRemoval)
+        // y vincular cada partida a la orden; reemplazar la lista completa rompe el guardado
+        orden.getPartidasMaterial().clear();
+        if (ordenActualizada.getPartidasMaterial() != null) {
+            for (var partida : ordenActualizada.getPartidasMaterial()) {
+                partida.setId(null);
+                partida.setOrden(orden);
+                orden.getPartidasMaterial().add(partida);
+            }
+        }
+        orden.getPartidasHoras().clear();
+        if (ordenActualizada.getPartidasHoras() != null) {
+            for (var partida : ordenActualizada.getPartidasHoras()) {
+                partida.setId(null);
+                partida.setOrden(orden);
+                orden.getPartidasHoras().add(partida);
+            }
+        }
+        calcularTotales(orden);
         
         return ordenRepository.save(orden);
     }
@@ -146,11 +210,27 @@ public class OrdenService {
         orden.setFechaSolicitud(ordenActualizada.getFechaSolicitud());
         orden.setFechaRequerida(ordenActualizada.getFechaRequerida());
         orden.setObservaciones(ordenActualizada.getObservaciones());
-        orden.setPartidasMaterial(ordenActualizada.getPartidasMaterial());
-        orden.setPartidasHoras(ordenActualizada.getPartidasHoras());
+        
+        // Limpiar y actualizar partidas (evita orphanRemoval issues)
+        orden.getPartidasMaterial().clear();
+        if (ordenActualizada.getPartidasMaterial() != null) {
+            for (var partida : ordenActualizada.getPartidasMaterial()) {
+                partida.setOrden(orden);
+                orden.getPartidasMaterial().add(partida);
+            }
+        }
+        
+        orden.getPartidasHoras().clear();
+        if (ordenActualizada.getPartidasHoras() != null) {
+            for (var partida : ordenActualizada.getPartidasHoras()) {
+                partida.setOrden(orden);
+                orden.getPartidasHoras().add(partida);
+            }
+        }
+        
         orden.setEstatus(EstatusOrden.BORRADOR);
         orden.setMotivoRechazo(null);
-        orden.recalcularTotales();
+        calcularTotales(orden);
         
         return ordenRepository.save(orden);
     }
