@@ -43,7 +43,23 @@ public class OrdenService {
             }
         }
         
+        // Totales calculados en el servidor (se ignoran los enviados por el cliente)
+        calcularTotales(orden);
+        
         return ordenRepository.save(orden);
+    }
+    
+    /**
+     * Calcula el importe de cada partida y los totales (subtotal, IVA, total) de la orden
+     */
+    private void calcularTotales(Orden orden) {
+        if (orden.getPartidasMaterial() != null) {
+            orden.getPartidasMaterial().forEach(p -> p.calcularImporte());
+        }
+        if (orden.getPartidasHoras() != null) {
+            orden.getPartidasHoras().forEach(p -> p.calcularImporte());
+        }
+        orden.recalcularTotales();
     }
     
     /**
@@ -98,7 +114,7 @@ public class OrdenService {
         orden.setObservaciones(ordenActualizada.getObservaciones());
         orden.setPartidasMaterial(ordenActualizada.getPartidasMaterial());
         orden.setPartidasHoras(ordenActualizada.getPartidasHoras());
-        orden.recalcularTotales();
+        calcularTotales(orden);
         
         return ordenRepository.save(orden);
     }
@@ -198,7 +214,7 @@ public class OrdenService {
         
         orden.setEstatus(EstatusOrden.BORRADOR);
         orden.setMotivoRechazo(null);
-        orden.recalcularTotales();
+        calcularTotales(orden);
         
         return ordenRepository.save(orden);
     }
