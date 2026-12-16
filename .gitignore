@@ -34,3 +34,6 @@ build/
 
 ### Local H2 database files ###
 data/
+
+### Docker Compose secrets (copy env.example to .env) ###
+.env
