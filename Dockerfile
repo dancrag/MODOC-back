@@ -4,15 +4,15 @@ FROM eclipse-temurin:21-jdk-alpine AS builder
 WORKDIR /app
 
 # Copiar archivos Maven
-COPY domain/pom.xml .
-COPY domain/mvnw* .
-COPY domain/.mvn .mvn
+COPY pom.xml .
+COPY mvnw* .
+COPY .mvn .mvn
 
 # Descargar dependencias
 RUN chmod +x mvnw && ./mvnw dependency:go-offline
 
 # Copiar código fuente
-COPY domain/src src
+COPY src src
 
 # Compilar
 RUN ./mvnw clean package -DskipTests

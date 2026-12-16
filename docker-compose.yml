@@ -1,0 +1,46 @@
+# Compose del repositorio MODOC-back.
+#   docker compose up --build backend   -> solo el backend
+#   docker compose up --build           -> stack completo (el frontend se construye desde Git)
+# El frontend se descarga de https://github.com/dancrag/MODOC-front en la rama/tag
+# indicada por MODOC_FRONT_REF (por defecto: dev).
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${MODOC_BACKEND_PORT:-8080}:8080"
+    environment:
+      # File-based H2 stored in a named volume: data survives container restarts
+      - SPRING_DATASOURCE_URL=jdbc:h2:file:/app/data/modoc
+      - SPRING_DATASOURCE_DRIVER_CLASS_NAME=org.h2.Driver
+      - SPRING_DATASOURCE_USERNAME=sa
+      - SPRING_DATASOURCE_PASSWORD=
+      - SPRING_JPA_DATABASE_PLATFORM=org.hibernate.dialect.H2Dialect
+      - SPRING_H2_CONSOLE_ENABLED=true
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+    volumes:
+      - modoc-data:/app/data
+    networks:
+      - modoc-network
+
+  frontend:
+    build:
+      context: https://github.com/dancrag/MODOC-front.git#${MODOC_FRONT_REF:-dev}
+      dockerfile: Dockerfile
+    ports:
+      - "${MODOC_FRONTEND_PORT:-3000}:3000"
+    environment:
+      - NGINX_HOST=localhost
+      - NGINX_PORT=3000
+    depends_on:
+      - backend
+    networks:
+      - modoc-network
+
+networks:
+  modoc-network:
+    driver: bridge
+
+volumes:
+  modoc-data:
