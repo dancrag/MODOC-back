@@ -38,7 +38,6 @@ public class Orden {
     
     @Column(nullable = false)
     @NotNull(message = "Fecha de solicitud es obligatoria")
-    @PastOrPresent(message = "Fecha de solicitud no puede ser futura")
     private LocalDate fechaSolicitud;
     
     @Column(nullable = false)
@@ -80,6 +79,15 @@ public class Orden {
     @PrePersist
     @PreUpdate
     public void validarFechas() {
+        // Validar que fecha de solicitud no sea futura (tolerancia de 1 día por zonas horarias)
+        if (this.fechaSolicitud != null) {
+            LocalDate hoy = LocalDate.now();
+            if (this.fechaSolicitud.isAfter(hoy.plusDays(1))) {
+                throw new IllegalArgumentException("Fecha de solicitud no puede ser futura");
+            }
+        }
+        
+        // Validar que fecha requerida sea >= fecha de solicitud
         if (this.fechaSolicitud != null && this.fechaRequerida != null) {
             if (this.fechaRequerida.isBefore(this.fechaSolicitud)) {
                 throw new IllegalArgumentException("Fecha requerida no puede ser anterior a fecha de solicitud");
@@ -91,17 +99,28 @@ public class Orden {
     @PostPersist
     @PostUpdate
     public void recalcularTotales() {
+        // Inicializar si son null
+        if (this.subtotal == null) this.subtotal = BigDecimal.ZERO;
+        if (this.iva == null) this.iva = BigDecimal.ZERO;
+        if (this.total == null) this.total = BigDecimal.ZERO;
+        
         this.subtotal = BigDecimal.ZERO;
         
         if (this.partidasMaterial != null) {
             for (PartidaMaterial partida : this.partidasMaterial) {
-                this.subtotal = this.subtotal.add(partida.getImporte());
+                BigDecimal importe = partida.getImporte();
+                if (importe != null) {
+                    this.subtotal = this.subtotal.add(importe);
+                }
             }
         }
         
         if (this.partidasHoras != null) {
             for (PartidaHoras partida : this.partidasHoras) {
-                this.subtotal = this.subtotal.add(partida.getImporte());
+                BigDecimal importe = partida.getImporte();
+                if (importe != null) {
+                    this.subtotal = this.subtotal.add(importe);
+                }
             }
         }
         

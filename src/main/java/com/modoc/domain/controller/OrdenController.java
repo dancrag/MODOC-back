@@ -1,6 +1,8 @@
 package com.modoc.domain.controller;
 
 import com.modoc.domain.dto.OrdenDTO;
+import com.modoc.domain.dto.PartidaHorasDTO;
+import com.modoc.domain.dto.PartidaMaterialDTO;
 import com.modoc.domain.dto.RechazarOrdenDTO;
 import com.modoc.domain.entity.Orden;
 import com.modoc.domain.service.OrdenService;
@@ -158,6 +160,30 @@ public class OrdenController {
                 .iva(orden.getIva())
                 .total(orden.getTotal())
                 .motivoRechazo(orden.getMotivoRechazo())
+                .partidasMaterial(orden.getPartidasMaterial() != null 
+                    ? orden.getPartidasMaterial().stream()
+                        .map(p -> PartidaMaterialDTO.builder()
+                            .id(p.getId())
+                            .descripcion(p.getDescripcion())
+                            .cantidad(p.getCantidad())
+                            .unidad(p.getUnidad())
+                            .precioUnitario(p.getPrecioUnitario())
+                            .importe(p.getImporte())
+                            .build())
+                        .toList()
+                    : new java.util.ArrayList<>())
+                .partidasHoras(orden.getPartidasHoras() != null 
+                    ? orden.getPartidasHoras().stream()
+                        .map(p -> PartidaHorasDTO.builder()
+                            .id(p.getId())
+                            .actividad(p.getActividad())
+                            .persona(p.getPersona())
+                            .horas(p.getHoras())
+                            .tarifaHora(p.getTarifaHora())
+                            .importe(p.getImporte())
+                            .build())
+                        .toList()
+                    : new java.util.ArrayList<>())
                 .build();
     }
 }

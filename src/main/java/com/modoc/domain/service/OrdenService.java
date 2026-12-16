@@ -21,10 +21,41 @@ public class OrdenService {
     
     /**
      * Crea una nueva orden en estado BORRADOR
+     * Genera automáticamente el folio en formato OC-YYYY-NNNN
+     * Vincula cada partida a la orden (relación bidireccional)
      */
     public Orden createOrden(Orden orden) {
+        // Generar folio automáticamente
+        String folio = generarFolio();
+        orden.setFolio(folio);
         orden.setEstatus(EstatusOrden.BORRADOR);
+        
+        // Vincular partidas a la orden (relación bidireccional)
+        if (orden.getPartidasMaterial() != null) {
+            for (var partida : orden.getPartidasMaterial()) {
+                partida.setOrden(orden);
+            }
+        }
+        
+        if (orden.getPartidasHoras() != null) {
+            for (var partida : orden.getPartidasHoras()) {
+                partida.setOrden(orden);
+            }
+        }
+        
         return ordenRepository.save(orden);
+    }
+    
+    /**
+     * Genera un folio único en formato OC-YYYY-NNNN
+     */
+    private String generarFolio() {
+        int year = java.time.LocalDate.now().getYear();
+        List<Orden> ordenesDelAño = ordenRepository.findAll().stream()
+                .filter(o -> o.getFolio() != null && o.getFolio().startsWith("OC-" + year))
+                .toList();
+        int siguiente = ordenesDelAño.size() + 1;
+        return String.format("OC-%d-%04d", year, siguiente);
     }
     
     /**
@@ -146,8 +177,24 @@ public class OrdenService {
         orden.setFechaSolicitud(ordenActualizada.getFechaSolicitud());
         orden.setFechaRequerida(ordenActualizada.getFechaRequerida());
         orden.setObservaciones(ordenActualizada.getObservaciones());
-        orden.setPartidasMaterial(ordenActualizada.getPartidasMaterial());
-        orden.setPartidasHoras(ordenActualizada.getPartidasHoras());
+        
+        // Limpiar y actualizar partidas (evita orphanRemoval issues)
+        orden.getPartidasMaterial().clear();
+        if (ordenActualizada.getPartidasMaterial() != null) {
+            for (var partida : ordenActualizada.getPartidasMaterial()) {
+                partida.setOrden(orden);
+                orden.getPartidasMaterial().add(partida);
+            }
+        }
+        
+        orden.getPartidasHoras().clear();
+        if (ordenActualizada.getPartidasHoras() != null) {
+            for (var partida : ordenActualizada.getPartidasHoras()) {
+                partida.setOrden(orden);
+                orden.getPartidasHoras().add(partida);
+            }
+        }
+        
         orden.setEstatus(EstatusOrden.BORRADOR);
         orden.setMotivoRechazo(null);
         orden.recalcularTotales();

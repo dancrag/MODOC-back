@@ -22,10 +22,18 @@ import java.util.Arrays;
 public class SecurityConfig {
     
     /**
+     * Bean JwtAuthenticationFilter para inyectarlo en SecurityFilterChain
+     */
+    @Bean
+    public JwtAuthenticationFilter jwtAuthenticationFilter(JwtTokenProvider tokenProvider) {
+        return new JwtAuthenticationFilter(tokenProvider);
+    }
+
+    /**
      * Configura la cadena de filtros de seguridad
      */
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http, JwtTokenProvider tokenProvider) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http, JwtAuthenticationFilter jwtFilter) throws Exception {
         http
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .csrf(csrf -> csrf.disable())
@@ -37,7 +45,8 @@ public class SecurityConfig {
                 .anyRequest().authenticated()
             )
             .headers(headers -> headers.frameOptions(frame -> frame.disable()))
-            .addFilterBefore(new JwtAuthenticationFilter(tokenProvider), UsernamePasswordAuthenticationFilter.class);
+            // ✅ IMPORTANTE: Agregar el filtro ANTES de cualquier autenticación
+            .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
         
         return http.build();
     }
