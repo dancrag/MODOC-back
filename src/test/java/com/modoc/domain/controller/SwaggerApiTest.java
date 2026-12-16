@@ -1,0 +1,122 @@
+package com.modoc.domain.controller;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.context.ActiveProfiles;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * La documentación OpenAPI/Swagger es pública (sin token) y no relaja la seguridad de /api/**.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@ActiveProfiles("test")
+class SwaggerApiTest {
+
+    @LocalServerPort
+    private int port;
+
+    private final HttpClient http = HttpClient.newHttpClient();
+
+    private HttpResponse<String> get(String path) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                .GET()
+                .build();
+        return http.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    void apiDocsSinTokenResponde200ConRutasSeguridadYTitulo() throws Exception {
+        HttpResponse<String> r = get("/v3/api-docs");
+        assertThat(r.statusCode()).isEqualTo(200);
+        assertThat(r.headers().firstValue("Content-Type").orElse("")).contains("application/json");
+        assertThat(r.body()).contains(
+                "\"/auth/login\"",
+                "\"/api/ordenes\"",
+                "\"/api/ordenes/{id}/rechazar\"",
+                "\"bearerAuth\"",
+                "\"title\":\"MODOC API\"");
+    }
+
+    @Test
+    void apiDocsOcultaLaReferenciaInversaOrdenYDocumentaErrores() throws Exception {
+        JsonNode doc = JsonMapper.builder().build().readTree(get("/v3/api-docs").body());
+        JsonNode schemas = doc.path("components").path("schemas");
+        assertThat(schemas.path("PartidaMaterial").path("properties").has("descripcion")).isTrue();
+        assertThat(schemas.path("PartidaMaterial").path("properties").has("orden")).isFalse();
+        assertThat(schemas.path("PartidaHoras").path("properties").has("actividad")).isTrue();
+        assertThat(schemas.path("PartidaHoras").path("properties").has("orden")).isFalse();
+        assertThat(schemas.has("ErrorResponse")).isTrue();
+        assertThat(schemas.path("Orden").path("properties").path("folio").path("example").asString())
+                .isEqualTo("OC-2025-0001");
+        assertThat(doc.path("paths").path("/api/ordenes").path("get").path("security").toString())
+                .contains("bearerAuth");
+    }
+
+    @Test
+    void swaggerUiSinTokenResponde200() throws Exception {
+        HttpResponse<String> r = get("/swagger-ui/index.html");
+        assertThat(r.statusCode()).isEqualTo(200);
+        assertThat(r.body()).containsIgnoringCase("swagger");
+    }
+
+    @Test
+    void comportamientoPrevio_apiOrdenesSinTokenResponde401() throws Exception {
+        assertThat(get("/api/ordenes").statusCode()).isEqualTo(401);
+    }
+
+    private HttpResponse<String> postJson(String path, String body) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build();
+        return http.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private JsonNode respuestasDocumentadas(String path, String metodo) throws Exception {
+        JsonNode doc = JsonMapper.builder().build().readTree(get("/v3/api-docs").body());
+        return doc.path("paths").path(path).path(metodo).path("responses");
+    }
+
+    @Test
+    void authMeSinCabeceraDocumentaElCodigoReal() throws Exception {
+        int real = get("/auth/me").statusCode();
+        assertThat(real).isEqualTo(400);
+        assertThat(respuestasDocumentadas("/auth/me", "get").has(String.valueOf(real))).isTrue();
+    }
+
+    @Test
+    void loginConJsonInvalidoDocumentaElCodigoReal() throws Exception {
+        int real = postJson("/auth/login", "{no es json").statusCode();
+        assertThat(real).isEqualTo(400);
+        assertThat(respuestasDocumentadas("/auth/login", "post").has(String.valueOf(real))).isTrue();
+    }
+
+    @Test
+    void soloLasRutasDeDocumentacionSonPublicas() throws Exception {
+        assertThat(get("/v3/api-docs/swagger-config").statusCode()).isEqualTo(200);
+        assertThat(get("/api/ordenes/1").statusCode()).isEqualTo(401);
+        assertThat(get("/otro").statusCode()).isEqualTo(401);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "/v3/api-docs/../api/ordenes", "/v3/api-docs/%2e%2e/api/ordenes",
+            "/swagger-ui/..;/api/ordenes", "/v3/api-docs;/../api/ordenes", "/swagger-ui/../../api/ordenes/1"})
+    void lasRutasDeSwaggerNoAbrenApiSinToken(String path) throws Exception {
+        // Petición cruda: el cliente HTTP de Java normalizaría el path antes de enviarlo.
+        try (java.net.Socket socket = new java.net.Socket("127.0.0.1", port)) {
+            socket.getOutputStream().write(("GET " + path + " HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").getBytes());
+            String status = new String(socket.getInputStream().readAllBytes()).split("\r\n", 2)[0];
+            assertThat(status).doesNotContain(" 200");
+        }
+    }
+}

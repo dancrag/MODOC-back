@@ -43,6 +43,8 @@ public class SecurityConfig {
             .authorizeHttpRequests(authz -> authz
                 .requestMatchers("/auth/**").permitAll()
                 .requestMatchers("/h2-console/**").permitAll()
+                // Documentación OpenAPI / Swagger UI pública en todos los entornos
+                .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
                 // Permite que los errores reales (400, 500...) lleguen al cliente en lugar de convertirse en 403
                 .requestMatchers("/error").permitAll()
                 .requestMatchers("/api/**").authenticated()
