@@ -12,4 +12,7 @@ import java.util.Optional;
 public interface OrdenRepository extends JpaRepository<Orden, Long> {
     Optional<Orden> findByFolio(String folio);
     List<Orden> findByEstatus(EstatusOrden estatus);
+
+    /** Highest folio with the given prefix (folios are zero-padded, so text order = numeric order). */
+    Optional<Orden> findTopByFolioStartingWithOrderByFolioDesc(String prefijo);
 }

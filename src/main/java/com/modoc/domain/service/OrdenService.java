@@ -51,11 +51,12 @@ public class OrdenService {
      */
     private String generarFolio() {
         int year = java.time.LocalDate.now().getYear();
-        List<Orden> ordenesDelAño = ordenRepository.findAll().stream()
-                .filter(o -> o.getFolio() != null && o.getFolio().startsWith("OC-" + year))
-                .toList();
-        int siguiente = ordenesDelAño.size() + 1;
-        return String.format("OC-%d-%04d", year, siguiente);
+        String prefijo = "OC-" + year + "-";
+        // Usa el folio más alto del año (no el conteo) para no repetir folios tras borrar órdenes
+        int ultimo = ordenRepository.findTopByFolioStartingWithOrderByFolioDesc(prefijo)
+                .map(o -> Integer.parseInt(o.getFolio().substring(prefijo.length())))
+                .orElse(0);
+        return String.format("OC-%d-%04d", year, ultimo + 1);
     }
     
     /**
