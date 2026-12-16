@@ -3,6 +3,7 @@ package com.modoc.domain.controller;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -36,6 +37,19 @@ public class GlobalExceptionHandler {
             throw e;
         }
         return badRequest(mensajeDeViolaciones(cve));
+    }
+
+    /**
+     * Reglas de negocio de la entidad (p. ej. validarFechas) lanzan IllegalArgumentException
+     * durante el guardado; Spring las envuelve en InvalidDataAccessApiUsageException.
+     */
+    @ExceptionHandler(InvalidDataAccessApiUsageException.class)
+    public ResponseEntity<Map<String, Object>> handleInvalidUsage(InvalidDataAccessApiUsageException e) {
+        IllegalArgumentException iae = buscarCausa(e, IllegalArgumentException.class);
+        if (iae == null) {
+            throw e;
+        }
+        return badRequest(iae.getMessage());
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)

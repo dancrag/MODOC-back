@@ -112,8 +112,24 @@ public class OrdenService {
         orden.setFechaSolicitud(ordenActualizada.getFechaSolicitud());
         orden.setFechaRequerida(ordenActualizada.getFechaRequerida());
         orden.setObservaciones(ordenActualizada.getObservaciones());
-        orden.setPartidasMaterial(ordenActualizada.getPartidasMaterial());
-        orden.setPartidasHoras(ordenActualizada.getPartidasHoras());
+        // Reemplazar partidas dentro de las colecciones gestionadas (orphanRemoval)
+        // y vincular cada partida a la orden; reemplazar la lista completa rompe el guardado
+        orden.getPartidasMaterial().clear();
+        if (ordenActualizada.getPartidasMaterial() != null) {
+            for (var partida : ordenActualizada.getPartidasMaterial()) {
+                partida.setId(null);
+                partida.setOrden(orden);
+                orden.getPartidasMaterial().add(partida);
+            }
+        }
+        orden.getPartidasHoras().clear();
+        if (ordenActualizada.getPartidasHoras() != null) {
+            for (var partida : ordenActualizada.getPartidasHoras()) {
+                partida.setId(null);
+                partida.setOrden(orden);
+                orden.getPartidasHoras().add(partida);
+            }
+        }
         calcularTotales(orden);
         
         return ordenRepository.save(orden);

@@ -87,6 +87,34 @@ class ErroresApiTest {
     }
 
     @Test
+    void fechaRequeridaAnteriorResponde400ConMensaje() throws Exception {
+        String hoy = LocalDate.now().toString();
+        String body = "{\"proveedor\":\"P\",\"fechaSolicitud\":\"" + hoy + "\",\"fechaRequerida\":\"2000-01-01\",\"tipo\":\"COMPRA\","
+                + "\"partidasMaterial\":[{\"descripcion\":\"X\",\"cantidad\":2,\"unidad\":\"PZA\",\"precioUnitario\":10}]}";
+        HttpResponse<String> r = send("POST", "/api/ordenes", body, token);
+        assertThat(r.statusCode()).isEqualTo(400);
+        assertThat(r.body()).contains("\"status\":400", "Fecha requerida no puede ser anterior");
+    }
+
+    @Test
+    void editarOrdenEnBorradorReemplazaPartidasYRecalculaTotales() throws Exception {
+        HttpResponse<String> creada = send("POST", "/api/ordenes", orden("\"Original\"", ""), token);
+        assertThat(creada.statusCode()).isEqualTo(201);
+        Matcher m = Pattern.compile("\"id\":(\\d+)").matcher(creada.body());
+        assertThat(m.find()).isTrue();
+        String id = m.group(1);
+
+        String hoy = LocalDate.now().toString();
+        String edicion = "{\"proveedor\":\"Editado\",\"fechaSolicitud\":\"" + hoy + "\",\"fechaRequerida\":\"" + hoy
+                + "\",\"tipo\":\"COMPRA\",\"partidasMaterial\":[{\"descripcion\":\"Y\",\"cantidad\":3,\"unidad\":\"PZA\",\"precioUnitario\":10}]}";
+        HttpResponse<String> r = send("PUT", "/api/ordenes/" + id, edicion, token);
+
+        assertThat(r.statusCode()).isEqualTo(200);
+        assertThat(r.body()).contains("\"proveedor\":\"Editado\"", "\"descripcion\":\"Y\"", "\"total\":34.80")
+                .doesNotContain("\"descripcion\":\"X\"");
+    }
+
+    @Test
     void jsonMalformadoResponde400() throws Exception {
         HttpResponse<String> r = send("POST", "/api/ordenes", "{no es json", token);
         assertThat(r.statusCode()).isEqualTo(400);
