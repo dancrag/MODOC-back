@@ -111,12 +111,23 @@ class SwaggerApiTest {
     @org.junit.jupiter.params.provider.ValueSource(strings = {
             "/v3/api-docs/../api/ordenes", "/v3/api-docs/%2e%2e/api/ordenes",
             "/swagger-ui/..;/api/ordenes", "/v3/api-docs;/../api/ordenes", "/swagger-ui/../../api/ordenes/1"})
-    void lasRutasDeSwaggerNoAbrenApiSinToken(String path) throws Exception {
+    void lasRutasTrampaConPrefijoSwaggerNoLleganAApi(String path) throws Exception {
         // Petición cruda: el cliente HTTP de Java normalizaría el path antes de enviarlo.
+        // Protege el firewall de Spring Security (rechaza .., %2e y ;), no el matcher:
+        // la amplitud del matcher la cubre elMatcherNoSeAmpliaMasAllaDeLasRutasDeDocumentacion.
         try (java.net.Socket socket = new java.net.Socket("127.0.0.1", port)) {
             socket.getOutputStream().write(("GET " + path + " HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").getBytes());
             String status = new String(socket.getInputStream().readAllBytes()).split("\r\n", 2)[0];
             assertThat(status).doesNotContain(" 200");
         }
+    }
+
+    @Test
+    void elMatcherNoSeAmpliaMasAllaDeLasRutasDeDocumentacion() throws Exception {
+        // Rutas hermanas bajo /v3 y prefijos parecidos siguen protegidas (401), no 404/200
+        assertThat(get("/v3/otro").statusCode()).isEqualTo(401);
+        assertThat(get("/v3/api-docsX").statusCode()).isEqualTo(401);
+        assertThat(get("/swagger-uiX/index.html").statusCode()).isEqualTo(401);
+        assertThat(get("/swagger-ui.htmlX").statusCode()).isEqualTo(401);
     }
 }
