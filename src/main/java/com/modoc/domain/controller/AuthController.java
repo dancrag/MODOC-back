@@ -1,13 +1,23 @@
 package com.modoc.domain.controller;
 
+import com.modoc.domain.dto.ErrorResponse;
 import com.modoc.domain.dto.LoginRequest;
 import com.modoc.domain.dto.LoginResponse;
 import com.modoc.domain.dto.RegisterRequest;
 import com.modoc.domain.dto.UsuarioResponse;
+import com.modoc.domain.config.OpenApiConfig;
 import com.modoc.domain.entity.User;
 import com.modoc.domain.entity.Rol;
 import com.modoc.domain.repository.UserRepository;
 import com.modoc.domain.security.JwtTokenProvider;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -16,6 +26,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/auth")
 @CrossOrigin(origins = {"http://localhost:4200", "http://localhost:3000"})
+@Tag(name = "Autenticación", description = "Inicio de sesión, registro y usuario actual (JWT)")
 public class AuthController {
     
     private final UserRepository userRepository;
@@ -34,6 +45,17 @@ public class AuthController {
     /**
      * POST /auth/login - Autentica usuario y retorna JWT
      */
+    @Operation(summary = "Iniciar sesión",
+            description = "Valida usuario y contraseña y devuelve un token JWT. Usa ese token en Authorize "
+                    + "(o en la cabecera Authorization: Bearer <token>) para llamar a /api/**.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Credenciales válidas; se devuelve el token",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = LoginResponse.class))),
+            @ApiResponse(responseCode = "400", description = "El cuerpo de la petición no es un JSON válido",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "401", description = "Usuario inexistente, contraseña incorrecta o usuario inactivo",
+                    content = @Content)
+    })
     @PostMapping("/login")
     public ResponseEntity<LoginResponse> login(@RequestBody LoginRequest request) {
         try {
@@ -79,6 +101,15 @@ public class AuthController {
     /**
      * POST /auth/register - Registra nuevo usuario
      */
+    @Operation(summary = "Registrar usuario",
+            description = "Crea un usuario activo. Si no se indica rol se asigna COMPRADOR.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "Usuario creado (sin contraseña en la respuesta)",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = UsuarioResponse.class))),
+            @ApiResponse(responseCode = "400", description = "Datos inválidos (p. ej. rol desconocido; sin cuerpo) "
+                    + "o JSON mal formado (cuerpo ErrorResponse)", content = @Content),
+            @ApiResponse(responseCode = "409", description = "El nombre de usuario ya existe", content = @Content)
+    })
     @PostMapping("/register")
     public ResponseEntity<UsuarioResponse> register(@RequestBody RegisterRequest request) {
         try {
@@ -104,8 +135,18 @@ public class AuthController {
     /**
      * GET /auth/me - Retorna usuario actual (requiere token)
      */
+    @Operation(summary = "Usuario actual",
+            description = "Devuelve los datos públicos del usuario dueño del token enviado en Authorization: Bearer <token>.",
+            security = @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH))
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Usuario autenticado",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = UsuarioResponse.class))),
+            @ApiResponse(responseCode = "400", description = "Falta la cabecera Authorization", content = @Content),
+            @ApiResponse(responseCode = "401", description = "Token inválido o usuario inexistente", content = @Content)
+    })
     @GetMapping("/me")
-    public ResponseEntity<UsuarioResponse> getCurrentUser(@RequestHeader("Authorization") String authHeader) {
+    public ResponseEntity<UsuarioResponse> getCurrentUser(
+            @Parameter(hidden = true) @RequestHeader("Authorization") String authHeader) {
         try {
             String token = authHeader.replace("Bearer ", "");
             String usuario = jwtTokenProvider.getUserFromToken(token);
@@ -122,6 +163,9 @@ public class AuthController {
     /**
      * POST /auth/logout - Logout (cliente elimina token)
      */
+    @Operation(summary = "Cerrar sesión",
+            description = "No invalida el token en el servidor: el cliente debe descartarlo.")
+    @ApiResponse(responseCode = "200", description = "Sesión cerrada", content = @Content)
     @PostMapping("/logout")
     public ResponseEntity<Void> logout() {
         return ResponseEntity.ok().build();
