@@ -1,9 +1,33 @@
 # Compose del repositorio MODOC-back.
-#   docker compose up --build backend   -> solo el backend
-#   docker compose up --build           -> stack completo (el frontend se construye desde Git)
+#   cp env.example .env                     -> primero: credenciales de MySQL (no se versiona)
+#   docker compose up --build mysql backend -> solo base de datos + backend
+#   docker compose up --build               -> stack completo: mysql + backend + frontend (desde Git)
 # El frontend se descarga de https://github.com/dancrag/MODOC-front en la rama/tag
 # indicada por MODOC_FRONT_REF (por defecto: dev).
 services:
+  mysql:
+    image: mysql:8.4
+    # Collation binaria: usuarios distinguen mayúsculas y acentos, igual que con H2
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_bin"]
+    environment:
+      - MYSQL_DATABASE=${MYSQL_DATABASE:-modoc}
+      - MYSQL_USER=${MYSQL_USER:-modoc}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD:?Define MYSQL_PASSWORD en .env (copia env.example a .env)}
+      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD:?Define MYSQL_ROOT_PASSWORD en .env (copia env.example a .env)}
+    ports:
+      - "${MODOC_MYSQL_PORT:-3306}:3306"
+    volumes:
+      - modoc-mysql-data:/var/lib/mysql
+    healthcheck:
+      # TCP (-h 127.0.0.1): solo responde el servidor definitivo, no el temporal de inicialización
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    networks:
+      - modoc-network
+
   backend:
     build:
       context: .
@@ -11,16 +35,15 @@ services:
     ports:
       - "${MODOC_BACKEND_PORT:-8080}:8080"
     environment:
-      # File-based H2 stored in a named volume: data survives container restarts
-      - SPRING_DATASOURCE_URL=jdbc:h2:file:/app/data/modoc
-      - SPRING_DATASOURCE_DRIVER_CLASS_NAME=org.h2.Driver
-      - SPRING_DATASOURCE_USERNAME=sa
-      - SPRING_DATASOURCE_PASSWORD=
-      - SPRING_JPA_DATABASE_PLATFORM=org.hibernate.dialect.H2Dialect
-      - SPRING_H2_CONSOLE_ENABLED=true
+      # MySQL del servicio "mysql"; driver y dialecto se detectan desde la URL
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-modoc}
+      - SPRING_DATASOURCE_USERNAME=${MYSQL_USER:-modoc}
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_PASSWORD:?Define MYSQL_PASSWORD en .env (copia env.example a .env)}
+      - SPRING_H2_CONSOLE_ENABLED=false
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-    volumes:
-      - modoc-data:/app/data
+    depends_on:
+      mysql:
+        condition: service_healthy
     networks:
       - modoc-network
 
@@ -43,4 +66,7 @@ networks:
     driver: bridge
 
 volumes:
-  modoc-data:
+  # Datos de MySQL: sobreviven a restart/down/up; "docker compose down -v" los borra.
+  # El volumen H2 anterior (<proyecto>_modoc-data) ya no se declara aquí, así que
+  # "down -v" no lo toca: queda disponible como origen de la migración.
+  modoc-mysql-data:
