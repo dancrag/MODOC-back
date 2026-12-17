@@ -2,16 +2,16 @@ package com.modoc.domain.config;
 
 import com.modoc.domain.security.JwtAuthenticationFilter;
 import com.modoc.domain.security.JwtTokenProvider;
+import com.modoc.domain.security.RestAccessDeniedHandler;
+import com.modoc.domain.security.RestAuthenticationEntryPoint;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -50,8 +50,11 @@ public class SecurityConfig {
                 .requestMatchers("/api/**").authenticated()
                 .anyRequest().authenticated()
             )
-            // Peticiones sin token (o con token inválido) responden 401 en lugar de 403
-            .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+            // Peticiones sin token (o con token inválido) responden 401 en lugar de 403;
+            // 401 y 403 usan el formato de error estándar (ErrorResponse)
+            .exceptionHandling(ex -> ex
+                .authenticationEntryPoint(new RestAuthenticationEntryPoint())
+                .accessDeniedHandler(new RestAccessDeniedHandler()))
             .headers(headers -> headers.frameOptions(frame -> frame.disable()))
             // ✅ IMPORTANTE: Agregar el filtro ANTES de cualquier autenticación
             .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);

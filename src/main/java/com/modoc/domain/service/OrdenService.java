@@ -2,6 +2,9 @@ package com.modoc.domain.service;
 
 import com.modoc.domain.entity.Orden;
 import com.modoc.domain.entity.EstatusOrden;
+import com.modoc.domain.exception.DatoInvalidoException;
+import com.modoc.domain.exception.OperacionNoPermitidaException;
+import com.modoc.domain.exception.OrdenNoEncontradaException;
 import com.modoc.domain.repository.OrdenRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -101,10 +104,10 @@ public class OrdenService {
      */
     public Orden updateOrden(Long id, Orden ordenActualizada) {
         Orden orden = ordenRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Orden no encontrada"));
+                .orElseThrow(() -> new OrdenNoEncontradaException());
         
         if (!orden.getEstatus().equals(EstatusOrden.BORRADOR)) {
-            throw new IllegalStateException("Solo se pueden editar órdenes en estado BORRADOR");
+            throw new OperacionNoPermitidaException("Solo se pueden editar órdenes en estado BORRADOR");
         }
         
         orden.setTipo(ordenActualizada.getTipo());
@@ -141,15 +144,15 @@ public class OrdenService {
      */
     public Orden enviarOrden(Long id) {
         Orden orden = ordenRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Orden no encontrada"));
+                .orElseThrow(() -> new OrdenNoEncontradaException());
         
         if (!orden.getEstatus().equals(EstatusOrden.BORRADOR)) {
-            throw new IllegalStateException("Solo se pueden enviar órdenes en estado BORRADOR");
+            throw new OperacionNoPermitidaException("Solo se pueden enviar órdenes en estado BORRADOR");
         }
         
         int totalPartidas = orden.getPartidasMaterial().size() + orden.getPartidasHoras().size();
         if (totalPartidas == 0) {
-            throw new IllegalStateException("Debe agregar al menos una partida antes de enviar");
+            throw new OperacionNoPermitidaException("Debe agregar al menos una partida antes de enviar");
         }
         
         orden.setEstatus(EstatusOrden.ENVIADA);
@@ -161,10 +164,10 @@ public class OrdenService {
      */
     public Orden aprobarOrden(Long id) {
         Orden orden = ordenRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Orden no encontrada"));
+                .orElseThrow(() -> new OrdenNoEncontradaException());
         
         if (!orden.getEstatus().equals(EstatusOrden.ENVIADA)) {
-            throw new IllegalStateException("Solo se pueden aprobar órdenes en estado ENVIADA");
+            throw new OperacionNoPermitidaException("Solo se pueden aprobar órdenes en estado ENVIADA");
         }
         
         orden.setEstatus(EstatusOrden.APROBADA);
@@ -178,14 +181,14 @@ public class OrdenService {
      */
     public Orden rechazarOrden(Long id, String motivo) {
         Orden orden = ordenRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Orden no encontrada"));
+                .orElseThrow(() -> new OrdenNoEncontradaException());
         
         if (!orden.getEstatus().equals(EstatusOrden.ENVIADA)) {
-            throw new IllegalStateException("Solo se pueden rechazar órdenes en estado ENVIADA");
+            throw new OperacionNoPermitidaException("Solo se pueden rechazar órdenes en estado ENVIADA");
         }
         
         if (motivo == null || motivo.trim().isEmpty()) {
-            throw new IllegalArgumentException("Debe proporcionar un motivo para rechazar la orden");
+            throw new DatoInvalidoException("Debe proporcionar un motivo para rechazar la orden");
         }
         
         orden.setEstatus(EstatusOrden.RECHAZADA);
@@ -199,10 +202,10 @@ public class OrdenService {
      */
     public Orden corregirOrden(Long id, Orden ordenActualizada) {
         Orden orden = ordenRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Orden no encontrada"));
+                .orElseThrow(() -> new OrdenNoEncontradaException());
         
         if (!orden.getEstatus().equals(EstatusOrden.RECHAZADA)) {
-            throw new IllegalStateException("Solo se pueden corregir órdenes en estado RECHAZADA");
+            throw new OperacionNoPermitidaException("Solo se pueden corregir órdenes en estado RECHAZADA");
         }
         
         orden.setTipo(ordenActualizada.getTipo());
@@ -240,10 +243,10 @@ public class OrdenService {
      */
     public void deleteOrden(Long id) {
         Orden orden = ordenRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Orden no encontrada"));
+                .orElseThrow(() -> new OrdenNoEncontradaException());
         
         if (!orden.getEstatus().equals(EstatusOrden.BORRADOR)) {
-            throw new IllegalStateException("Solo se pueden eliminar órdenes en estado BORRADOR");
+            throw new OperacionNoPermitidaException("Solo se pueden eliminar órdenes en estado BORRADOR");
         }
         
         ordenRepository.delete(orden);

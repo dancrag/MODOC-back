@@ -7,6 +7,8 @@ import com.modoc.domain.dto.PartidaHorasDTO;
 import com.modoc.domain.dto.PartidaMaterialDTO;
 import com.modoc.domain.dto.RechazarOrdenDTO;
 import com.modoc.domain.entity.Orden;
+import com.modoc.domain.exception.ApiException;
+import com.modoc.domain.exception.OrdenNoEncontradaException;
 import com.modoc.domain.service.OrdenService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -45,7 +47,7 @@ public class OrdenController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Lista de órdenes",
                     content = @Content(mediaType = "application/json", array = @ArraySchema(schema = @Schema(implementation = OrdenDTO.class)))),
-            @ApiResponse(responseCode = "401", description = "Sin token o token inválido", content = @Content)
+            @ApiResponse(responseCode = "401", description = "Sin token o token inválido", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     })
     @GetMapping
     public ResponseEntity<List<OrdenDTO>> getAllOrdenes() {
@@ -64,14 +66,16 @@ public class OrdenController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Orden encontrada",
                     content = @Content(mediaType = "application/json", schema = @Schema(implementation = OrdenDTO.class))),
-            @ApiResponse(responseCode = "404", description = "La orden no existe", content = @Content),
-            @ApiResponse(responseCode = "401", description = "Sin token o token inválido", content = @Content)
+            @ApiResponse(responseCode = "400", description = "El id no es numérico",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "404", description = "La orden no existe", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "401", description = "Sin token o token inválido", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     })
     @GetMapping("/{id}")
     public ResponseEntity<OrdenDTO> getOrdenById(@Parameter(description = "Identificador de la orden", example = "1") @PathVariable Long id) {
         return ordenService.getOrdenById(id)
                 .map(orden -> ResponseEntity.ok(mapToDTO(orden)))
-                .orElseGet(() -> ResponseEntity.notFound().build());
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, OrdenNoEncontradaException.MENSAJE));
     }
     
     /**
@@ -83,9 +87,9 @@ public class OrdenController {
             @ApiResponse(responseCode = "201", description = "Orden creada",
                     content = @Content(mediaType = "application/json", schema = @Schema(implementation = OrdenDTO.class))),
             @ApiResponse(responseCode = "400", description = "Datos inválidos (campos obligatorios, longitudes, fechas o importes fuera de rango). "
-                    + "Los errores de validación devuelven un cuerpo ErrorResponse; otros errores de negocio responden sin cuerpo",
+                    + "Los errores de validación por campo se listan en details",
                     content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
-            @ApiResponse(responseCode = "401", description = "Sin token o token inválido", content = @Content)
+            @ApiResponse(responseCode = "401", description = "Sin token o token inválido", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     })
     @PostMapping
     public ResponseEntity<OrdenDTO> createOrden(@RequestBody Orden orden) {
@@ -93,7 +97,7 @@ public class OrdenController {
             Orden ordenCreada = ordenService.createOrden(orden);
             return ResponseEntity.status(HttpStatus.CREATED).body(mapToDTO(ordenCreada));
         } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().build();
+            throw GlobalExceptionHandler.solicitudInvalida(e);
         }
     }
     
@@ -106,9 +110,9 @@ public class OrdenController {
             @ApiResponse(responseCode = "200", description = "Orden actualizada",
                     content = @Content(mediaType = "application/json", schema = @Schema(implementation = OrdenDTO.class))),
             @ApiResponse(responseCode = "400", description = "Datos inválidos, la orden no existe o no está en BORRADOR. "
-                    + "Los errores de validación devuelven un cuerpo ErrorResponse; los de estado o inexistencia responden sin cuerpo",
+                    + "Los errores de validación por campo se listan en details",
                     content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
-            @ApiResponse(responseCode = "401", description = "Sin token o token inválido", content = @Content)
+            @ApiResponse(responseCode = "401", description = "Sin token o token inválido", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     })
     @PutMapping("/{id}")
     public ResponseEntity<OrdenDTO> updateOrden(
@@ -118,7 +122,7 @@ public class OrdenController {
             Orden ordenActualizada = ordenService.updateOrden(id, orden);
             return ResponseEntity.ok(mapToDTO(ordenActualizada));
         } catch (IllegalArgumentException | IllegalStateException e) {
-            return ResponseEntity.badRequest().build();
+            throw GlobalExceptionHandler.solicitudInvalida(e);
         }
     }
     
@@ -129,8 +133,8 @@ public class OrdenController {
             description = "Elimina una orden. Solo se permite en BORRADOR.")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "Orden eliminada", content = @Content),
-            @ApiResponse(responseCode = "400", description = "La orden no existe o no está en BORRADOR", content = @Content),
-            @ApiResponse(responseCode = "401", description = "Sin token o token inválido", content = @Content)
+            @ApiResponse(responseCode = "400", description = "La orden no existe o no está en BORRADOR", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "401", description = "Sin token o token inválido", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     })
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteOrden(@Parameter(description = "Identificador de la orden", example = "1") @PathVariable Long id) {
@@ -138,7 +142,7 @@ public class OrdenController {
             ordenService.deleteOrden(id);
             return ResponseEntity.noContent().build();
         } catch (IllegalArgumentException | IllegalStateException e) {
-            return ResponseEntity.badRequest().build();
+            throw GlobalExceptionHandler.solicitudInvalida(e);
         }
     }
     
@@ -151,8 +155,8 @@ public class OrdenController {
             @ApiResponse(responseCode = "200", description = "Orden actualizada",
                     content = @Content(mediaType = "application/json", schema = @Schema(implementation = OrdenDTO.class))),
             @ApiResponse(responseCode = "400", description = "La orden no existe, no está en BORRADOR o no cumple los requisitos para enviarse",
-                    content = @Content),
-            @ApiResponse(responseCode = "401", description = "Sin token o token inválido", content = @Content)
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "401", description = "Sin token o token inválido", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     })
     @PutMapping("/{id}/enviar")
     public ResponseEntity<OrdenDTO> enviarOrden(@Parameter(description = "Identificador de la orden", example = "1") @PathVariable Long id) {
@@ -160,7 +164,7 @@ public class OrdenController {
             Orden orden = ordenService.enviarOrden(id);
             return ResponseEntity.ok(mapToDTO(orden));
         } catch (IllegalArgumentException | IllegalStateException e) {
-            return ResponseEntity.badRequest().build();
+            throw GlobalExceptionHandler.solicitudInvalida(e);
         }
     }
     
@@ -173,8 +177,8 @@ public class OrdenController {
             @ApiResponse(responseCode = "200", description = "Orden actualizada",
                     content = @Content(mediaType = "application/json", schema = @Schema(implementation = OrdenDTO.class))),
             @ApiResponse(responseCode = "400", description = "La orden no existe o no está en ENVIADA",
-                    content = @Content),
-            @ApiResponse(responseCode = "401", description = "Sin token o token inválido", content = @Content)
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "401", description = "Sin token o token inválido", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     })
     @PutMapping("/{id}/aprobar")
     public ResponseEntity<OrdenDTO> aprobarOrden(@Parameter(description = "Identificador de la orden", example = "1") @PathVariable Long id) {
@@ -182,7 +186,7 @@ public class OrdenController {
             Orden orden = ordenService.aprobarOrden(id);
             return ResponseEntity.ok(mapToDTO(orden));
         } catch (IllegalArgumentException | IllegalStateException e) {
-            return ResponseEntity.badRequest().build();
+            throw GlobalExceptionHandler.solicitudInvalida(e);
         }
     }
     
@@ -194,10 +198,10 @@ public class OrdenController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Orden actualizada",
                     content = @Content(mediaType = "application/json", schema = @Schema(implementation = OrdenDTO.class))),
-            @ApiResponse(responseCode = "400", description = "La orden no existe, no está en ENVIADA o falta el motivo (sin cuerpo), "
-                    + "o JSON mal formado (cuerpo ErrorResponse)",
-                    content = @Content),
-            @ApiResponse(responseCode = "401", description = "Sin token o token inválido", content = @Content)
+            @ApiResponse(responseCode = "400", description = "La orden no existe, no está en ENVIADA, falta el motivo "
+                    + "o el JSON está mal formado",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "401", description = "Sin token o token inválido", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     })
     @PutMapping("/{id}/rechazar")
     public ResponseEntity<OrdenDTO> rechazarOrden(
@@ -207,7 +211,7 @@ public class OrdenController {
             Orden orden = ordenService.rechazarOrden(id, request.getMotivo());
             return ResponseEntity.ok(mapToDTO(orden));
         } catch (IllegalArgumentException | IllegalStateException e) {
-            return ResponseEntity.badRequest().build();
+            throw GlobalExceptionHandler.solicitudInvalida(e);
         }
     }
     
@@ -220,9 +224,9 @@ public class OrdenController {
             @ApiResponse(responseCode = "200", description = "Orden actualizada",
                     content = @Content(mediaType = "application/json", schema = @Schema(implementation = OrdenDTO.class))),
             @ApiResponse(responseCode = "400", description = "Datos inválidos, la orden no existe o no está en RECHAZADA. "
-                    + "Los errores de validación devuelven un cuerpo ErrorResponse; los de estado o inexistencia responden sin cuerpo",
+                    + "Los errores de validación por campo se listan en details",
                     content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
-            @ApiResponse(responseCode = "401", description = "Sin token o token inválido", content = @Content)
+            @ApiResponse(responseCode = "401", description = "Sin token o token inválido", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     })
     @PutMapping("/{id}/corregir")
     public ResponseEntity<OrdenDTO> corregirOrden(
@@ -232,7 +236,7 @@ public class OrdenController {
             Orden ordenCorregida = ordenService.corregirOrden(id, orden);
             return ResponseEntity.ok(mapToDTO(ordenCorregida));
         } catch (IllegalArgumentException | IllegalStateException e) {
-            return ResponseEntity.badRequest().build();
+            throw GlobalExceptionHandler.solicitudInvalida(e);
         }
     }
     

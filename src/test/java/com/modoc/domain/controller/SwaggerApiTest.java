@@ -87,6 +87,25 @@ class SwaggerApiTest {
     }
 
     @Test
+    void errorResponseDocumentaElFormatoEstandarYLosErroresLoReferencian() throws Exception {
+        JsonNode doc = JsonMapper.builder().build().readTree(get("/v3/api-docs").body());
+        JsonNode props = doc.path("components").path("schemas").path("ErrorResponse").path("properties");
+        java.util.List<String> campos = new java.util.ArrayList<>(props.propertyNames());
+        assertThat(campos).containsExactlyInAnyOrder("timestamp", "status", "error", "message", "path", "details");
+        assertThat(props.path("details").path("type").asString()).isEqualTo("array");
+        String ref = "#/components/schemas/ErrorResponse";
+        String[][] casos = {
+                {"/auth/login", "post", "401"}, {"/auth/register", "post", "409"}, {"/auth/register", "post", "400"},
+                {"/auth/me", "get", "400"}, {"/auth/me", "get", "401"}, {"/api/ordenes", "get", "401"},
+                {"/api/ordenes/{id}", "get", "404"}, {"/api/ordenes/{id}", "delete", "400"},
+                {"/api/ordenes/{id}/enviar", "put", "400"}, {"/api/ordenes/{id}/rechazar", "put", "400"}};
+        for (String[] c : casos) {
+            assertThat(respuestasDocumentadas(c[0], c[1]).path(c[2]).path("content").path("application/json")
+                    .path("schema").path("$ref").asString()).as(String.join(" ", c)).isEqualTo(ref);
+        }
+    }
+
+    @Test
     void authMeSinCabeceraDocumentaElCodigoReal() throws Exception {
         int real = get("/auth/me").statusCode();
         assertThat(real).isEqualTo(400);
