@@ -27,6 +27,9 @@ class OrdenServiceTest {
     @Mock
     private OrdenRepository ordenRepository;
 
+    @Mock
+    private BitacoraService bitacoraService;
+
     @InjectMocks
     private OrdenService ordenService;
 

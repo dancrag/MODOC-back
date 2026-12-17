@@ -2,6 +2,7 @@ package com.modoc.domain.service;
 
 import com.modoc.domain.entity.Orden;
 import com.modoc.domain.entity.EstatusOrden;
+import com.modoc.domain.entity.TipoOperacion;
 import com.modoc.domain.entity.TipoOrden;
 import com.modoc.domain.exception.DatoInvalidoException;
 import com.modoc.domain.exception.OperacionNoPermitidaException;
@@ -28,9 +29,8 @@ public class OrdenService {
     /** Tamaño de página máximo: los valores mayores se limitan a este. */
     public static final int TAMANO_PAGINA_MAXIMO = 100;
 
-    public static String CREACION = "Creacion de orden de compra";
-    public static String ACTUALIZACION = "Se actualiza orden de compra";
-    public static String CAMBIO_ESTADO = "Cambio de estado de orden de compra";
+    /** Detalle de bitácora para la edición de una orden en BORRADOR (se registra como CORRECCION). */
+    public static final String DETALLE_EDICION_BORRADOR = "Edición de orden en BORRADOR";
     
     /** Más recientes primero; el id desempata para que el orden entre páginas sea estable. */
     private static final Sort ORDEN_RECIENTES = Sort.by(Sort.Order.desc("fechaSolicitud"), Sort.Order.desc("id"));
@@ -70,9 +70,11 @@ public class OrdenService {
         // Totales calculados en el servidor (se ignoran los enviados por el cliente)
         calcularTotales(orden);
 
-        bitacoraService.insertarRegistro(usuarioAutenticado(), orden, CREACION);
+        // Se guarda primero para que la bitácora registre el id asignado
+        Orden guardada = ordenRepository.save(orden);
+        bitacoraService.insertarRegistro(usuarioAutenticado(), guardada, TipoOperacion.CREACION, null, null);
         
-        return ordenRepository.save(orden);
+        return guardada;
     }
     
     /**
@@ -154,7 +156,8 @@ public class OrdenService {
         }
         calcularTotales(orden);
 
-        bitacoraService.insertarRegistro(usuarioAutenticado(), orden, ACTUALIZACION);
+        bitacoraService.insertarRegistro(usuarioAutenticado(), orden, TipoOperacion.CORRECCION,
+                EstatusOrden.BORRADOR, DETALLE_EDICION_BORRADOR);
 
         return ordenRepository.save(orden);
     }
@@ -178,7 +181,7 @@ public class OrdenService {
         
         orden.setEstatus(EstatusOrden.ENVIADA);
 
-        bitacoraService.insertarRegistro(usuarioAutenticado(), orden, CAMBIO_ESTADO);
+        bitacoraService.insertarRegistro(usuarioAutenticado(), orden, TipoOperacion.ENVIO, EstatusOrden.BORRADOR, null);
 
         return ordenRepository.save(orden);
     }
@@ -200,7 +203,7 @@ public class OrdenService {
         orden.setFechaAprobacion(java.time.Instant.now());
         orden.setUsuarioAprobacion(usuarioAutenticado());
 
-        bitacoraService.insertarRegistro(usuarioAutenticado(), orden, CAMBIO_ESTADO);
+        bitacoraService.insertarRegistro(usuarioAutenticado(), orden, TipoOperacion.APROBACION, EstatusOrden.ENVIADA, null);
 
         return ordenRepository.save(orden);
     }
@@ -234,7 +237,7 @@ public class OrdenService {
         orden.setEstatus(EstatusOrden.RECHAZADA);
         orden.setMotivoRechazo(motivo);
 
-        bitacoraService.insertarRegistro(usuarioAutenticado(), orden, CAMBIO_ESTADO);
+        bitacoraService.insertarRegistro(usuarioAutenticado(), orden, TipoOperacion.RECHAZO, EstatusOrden.ENVIADA, motivo);
 
         return ordenRepository.save(orden);
     }
@@ -280,7 +283,7 @@ public class OrdenService {
         orden.setMotivoRechazo(null);
         calcularTotales(orden);
 
-        bitacoraService.insertarRegistro(usuarioAutenticado(), orden, CAMBIO_ESTADO);
+        bitacoraService.insertarRegistro(usuarioAutenticado(), orden, TipoOperacion.CORRECCION, EstatusOrden.RECHAZADA, null);
         
         return ordenRepository.save(orden);
     }
@@ -296,6 +299,7 @@ public class OrdenService {
             throw new OperacionNoPermitidaException("Solo se pueden eliminar órdenes en estado BORRADOR");
         }
         
+        bitacoraService.insertarRegistro(usuarioAutenticado(), orden, TipoOperacion.ELIMINACION, EstatusOrden.BORRADOR, null);
         ordenRepository.delete(orden);
     }
 }
