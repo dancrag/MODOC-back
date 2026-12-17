@@ -27,3 +27,24 @@ Las rutas `/api/**` y `GET /auth/me` requieren un token JWT. Sin token, `/api/**
 4. Ya puedes ejecutar los endpoints de **Órdenes**; el token se conserva al recargar la página.
 
 Flujo de estatus de una orden: `BORRADOR → ENVIADA → (APROBADA | RECHAZADA → BORRADOR)`.
+
+### Formato de errores
+
+Todas las respuestas de error (400, 401, 403, 404, 405, 409, 500…), incluidas las de seguridad, usan el mismo cuerpo JSON (`Content-Type: application/json`), documentado en Swagger como esquema `ErrorResponse`:
+
+```json
+{
+  "timestamp": "2025-01-15T10:30:00.123Z",
+  "status": 400,
+  "error": "Bad Request",
+  "message": "Los datos enviados no son válidos",
+  "path": "/api/ordenes",
+  "details": ["Proveedor es obligatorio", "Tipo de orden es obligatorio"]
+}
+```
+
+- `timestamp`: instante ISO-8601 (UTC); `error`: frase del código HTTP; `path`: ruta de la petición.
+- `message`: mensaje en español (p. ej. `Solo se pueden editar órdenes en estado BORRADOR`, `Orden no encontrada`).
+- `details`: mensajes de validación por campo, ordenados; `[]` si no aplica.
+- El login fallido responde siempre `401` con `Usuario o contraseña incorrectos` (no revela si el usuario existe).
+- Los errores inesperados responden `500` con `Error interno del servidor`, sin trazas ni detalles internos.

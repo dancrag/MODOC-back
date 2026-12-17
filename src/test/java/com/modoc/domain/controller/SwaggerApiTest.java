@@ -87,6 +87,25 @@ class SwaggerApiTest {
     }
 
     @Test
+    void errorResponseDocumentaElFormatoEstandarYLosErroresLoReferencian() throws Exception {
+        JsonNode doc = JsonMapper.builder().build().readTree(get("/v3/api-docs").body());
+        JsonNode props = doc.path("components").path("schemas").path("ErrorResponse").path("properties");
+        java.util.List<String> campos = new java.util.ArrayList<>(props.propertyNames());
+        assertThat(campos).containsExactlyInAnyOrder("timestamp", "status", "error", "message", "path", "details");
+        assertThat(props.path("details").path("type").asString()).isEqualTo("array");
+        String ref = "#/components/schemas/ErrorResponse";
+        String[][] casos = {
+                {"/auth/login", "post", "401"}, {"/auth/register", "post", "409"}, {"/auth/register", "post", "400"},
+                {"/auth/me", "get", "400"}, {"/auth/me", "get", "401"}, {"/api/ordenes", "get", "401"},
+                {"/api/ordenes/{id}", "get", "404"}, {"/api/ordenes/{id}", "delete", "400"},
+                {"/api/ordenes/{id}/enviar", "put", "400"}, {"/api/ordenes/{id}/rechazar", "put", "400"}};
+        for (String[] c : casos) {
+            assertThat(respuestasDocumentadas(c[0], c[1]).path(c[2]).path("content").path("application/json")
+                    .path("schema").path("$ref").asString()).as(String.join(" ", c)).isEqualTo(ref);
+        }
+    }
+
+    @Test
     void authMeSinCabeceraDocumentaElCodigoReal() throws Exception {
         int real = get("/auth/me").statusCode();
         assertThat(real).isEqualTo(400);
@@ -111,12 +130,23 @@ class SwaggerApiTest {
     @org.junit.jupiter.params.provider.ValueSource(strings = {
             "/v3/api-docs/../api/ordenes", "/v3/api-docs/%2e%2e/api/ordenes",
             "/swagger-ui/..;/api/ordenes", "/v3/api-docs;/../api/ordenes", "/swagger-ui/../../api/ordenes/1"})
-    void lasRutasDeSwaggerNoAbrenApiSinToken(String path) throws Exception {
+    void lasRutasTrampaConPrefijoSwaggerNoLleganAApi(String path) throws Exception {
         // Petición cruda: el cliente HTTP de Java normalizaría el path antes de enviarlo.
+        // Protege el firewall de Spring Security (rechaza .., %2e y ;), no el matcher:
+        // la amplitud del matcher la cubre elMatcherNoSeAmpliaMasAllaDeLasRutasDeDocumentacion.
         try (java.net.Socket socket = new java.net.Socket("127.0.0.1", port)) {
             socket.getOutputStream().write(("GET " + path + " HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").getBytes());
             String status = new String(socket.getInputStream().readAllBytes()).split("\r\n", 2)[0];
             assertThat(status).doesNotContain(" 200");
         }
+    }
+
+    @Test
+    void elMatcherNoSeAmpliaMasAllaDeLasRutasDeDocumentacion() throws Exception {
+        // Rutas hermanas bajo /v3 y prefijos parecidos siguen protegidas (401), no 404/200
+        assertThat(get("/v3/otro").statusCode()).isEqualTo(401);
+        assertThat(get("/v3/api-docsX").statusCode()).isEqualTo(401);
+        assertThat(get("/swagger-uiX/index.html").statusCode()).isEqualTo(401);
+        assertThat(get("/swagger-ui.htmlX").statusCode()).isEqualTo(401);
     }
 }
