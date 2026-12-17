@@ -106,6 +106,44 @@ class SwaggerApiTest {
     }
 
     @Test
+    void listarOrdenesDocumentaParametrosDePaginaYFiltrosYElEsquemaDePagina() throws Exception {
+        JsonNode doc = JsonMapper.builder().build().readTree(get("/v3/api-docs").body());
+        JsonNode get = doc.path("paths").path("/api/ordenes").path("get");
+        java.util.Map<String, JsonNode> params = new java.util.HashMap<>();
+        get.path("parameters").forEach(p -> params.put(p.path("name").asString(), p));
+        assertThat(params.keySet()).containsExactlyInAnyOrder("page", "size", "proveedor", "estatus", "tipo");
+        params.values().forEach(p -> {
+            assertThat(p.path("in").asString()).isEqualTo("query");
+            assertThat(p.path("required").asBoolean(false)).isFalse();
+        });
+        assertThat(params.get("page").path("schema").path("default").asInt()).isZero();
+        assertThat(params.get("size").path("schema").path("default").asInt()).isEqualTo(10);
+        assertThat(params.get("size").path("schema").path("maximum").asInt()).isEqualTo(100);
+        assertThat(params.get("estatus").path("schema").path("enum").toString())
+                .contains("BORRADOR", "ENVIADA", "RECHAZADA", "APROBADA");
+        assertThat(params.get("tipo").path("schema").path("enum").toString()).contains("COMPRA", "SERVICIO", "MIXTA");
+
+        String ref = get.path("responses").path("200").path("content").path("application/json")
+                .path("schema").path("$ref").asString();
+        assertThat(ref).as(get.path("responses").toString()).startsWith("#/components/schemas/");
+        JsonNode pagina = doc.path("components").path("schemas").path(ref.substring("#/components/schemas/".length()));
+        JsonNode props = pagina.path("properties");
+        assertThat(new java.util.ArrayList<>(props.propertyNames()))
+                .containsExactlyInAnyOrder("content", "page", "size", "totalElements", "totalPages");
+        assertThat(props.path("content").path("items").path("$ref").asString()).isEqualTo("#/components/schemas/OrdenDTO");
+        assertThat(get.path("responses").path("400").path("content").path("application/json")
+                .path("schema").path("$ref").asString()).isEqualTo("#/components/schemas/ErrorResponse");
+    }
+
+    @Test
+    void elEsquemaDocumentadoDePaginaCoincideConLaRespuestaReal() {
+        java.util.function.Function<Class<?>, java.util.List<String>> campos = c ->
+                java.util.Arrays.stream(c.getRecordComponents()).map(java.lang.reflect.RecordComponent::getName).toList();
+        assertThat(campos.apply(com.modoc.domain.dto.PaginaOrdenesDTO.class))
+                .containsExactlyElementsOf(campos.apply(com.modoc.domain.dto.PaginaDTO.class));
+    }
+
+    @Test
     void authMeSinCabeceraDocumentaElCodigoReal() throws Exception {
         int real = get("/auth/me").statusCode();
         assertThat(real).isEqualTo(400);

@@ -2,10 +2,15 @@ package com.modoc.domain.service;
 
 import com.modoc.domain.entity.Orden;
 import com.modoc.domain.entity.EstatusOrden;
+import com.modoc.domain.entity.TipoOrden;
 import com.modoc.domain.exception.DatoInvalidoException;
 import com.modoc.domain.exception.OperacionNoPermitidaException;
 import com.modoc.domain.exception.OrdenNoEncontradaException;
 import com.modoc.domain.repository.OrdenRepository;
+import com.modoc.domain.repository.OrdenSpecifications;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,6 +20,14 @@ import java.util.Optional;
 @Service
 @Transactional
 public class OrdenService {
+    
+    /** Tamaño de página cuando el cliente no lo indica. */
+    public static final int TAMANO_PAGINA_POR_DEFECTO = 10;
+    /** Tamaño de página máximo: los valores mayores se limitan a este. */
+    public static final int TAMANO_PAGINA_MAXIMO = 100;
+    
+    /** Más recientes primero; el id desempata para que el orden entre páginas sea estable. */
+    private static final Sort ORDEN_RECIENTES = Sort.by(Sort.Order.desc("fechaSolicitud"), Sort.Order.desc("id"));
     
     private final OrdenRepository ordenRepository;
     
@@ -83,6 +96,16 @@ public class OrdenService {
      */
     public List<Orden> getAllOrdenes() {
         return ordenRepository.findAll();
+    }
+    
+    /**
+     * Busca órdenes paginadas y filtradas en la base de datos, más recientes primero.
+     * El controlador valida page &gt;= 0 y size &gt;= 1; aquí size se limita a TAMANO_PAGINA_MAXIMO.
+     */
+    @Transactional(readOnly = true)
+    public Page<Orden> buscarOrdenes(String proveedor, EstatusOrden estatus, TipoOrden tipo, int page, int size) {
+        PageRequest pagina = PageRequest.of(page, Math.min(size, TAMANO_PAGINA_MAXIMO), ORDEN_RECIENTES);
+        return ordenRepository.findAll(OrdenSpecifications.conFiltros(proveedor, estatus, tipo), pagina);
     }
     
     /**

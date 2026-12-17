@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.*;
 import lombok.*;
+import org.hibernate.annotations.BatchSize;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -11,7 +12,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "ordenes")
+@Table(name = "ordenes", indexes = {
+        @Index(name = "idx_ordenes_proveedor", columnList = "proveedor"),
+        @Index(name = "idx_ordenes_estatus", columnList = "estatus"),
+        @Index(name = "idx_ordenes_tipo", columnList = "tipo")
+})
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -86,12 +91,16 @@ public class Orden {
     @Schema(description = "Motivo del último rechazo (se asigna en /rechazar)", accessMode = Schema.AccessMode.READ_ONLY)
     private String motivoRechazo;
     
+    // BatchSize: al listar una página, las partidas de todas sus órdenes se cargan en una sola
+    // consulta por colección (sin N+1 y sin fetch join, que forzaría el paginado en memoria)
     @OneToMany(mappedBy = "orden", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @BatchSize(size = 100)
     @Builder.Default
     @Schema(description = "Partidas de material (órdenes COMPRA o MIXTA)")
     private List<PartidaMaterial> partidasMaterial = new ArrayList<>();
     
     @OneToMany(mappedBy = "orden", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @BatchSize(size = 100)
     @Builder.Default
     @Schema(description = "Partidas de horas de servicio (órdenes SERVICIO o MIXTA)")
     private List<PartidaHoras> partidasHoras = new ArrayList<>();

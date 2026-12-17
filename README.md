@@ -28,6 +28,27 @@ Las rutas `/api/**` y `GET /auth/me` requieren un token JWT. Sin token, `/api/**
 
 Flujo de estatus de una orden: `BORRADOR → ENVIADA → (APROBADA | RECHAZADA → BORRADOR)`.
 
+### Listado paginado y filtros (`GET /api/ordenes`)
+
+`GET /api/ordenes?page=0&size=10&proveedor=acme&estatus=ENVIADA&tipo=COMPRA` — todos los parámetros son opcionales y combinables. El paginado y los filtros se resuelven en la consulta a la base de datos.
+
+| Parámetro | Descripción |
+|-----------|-------------|
+| `page` | Página, empieza en `0` (por defecto `0`). Negativo → `400`. |
+| `size` | Tamaño de página (por defecto `10`, máximo `100`: los valores mayores se limitan a `100`). Menor que `1` → `400`. |
+| `proveedor` | Coincidencia parcial sin distinguir mayúsculas; se recortan espacios y en blanco no filtra. |
+| `estatus` | Exacto: `BORRADOR`, `ENVIADA`, `RECHAZADA`, `APROBADA` (en blanco no filtra; otro valor → `400`). |
+| `tipo` | Exacto: `COMPRA`, `SERVICIO`, `MIXTA` (en blanco no filtra; otro valor → `400`). |
+
+Orden: más recientes primero (`fechaSolicitud` descendente y, a igual fecha, `id` descendente). Respuesta `200`:
+
+```json
+{ "content": [ { "id": 1, "folio": "OC-2025-0001", "partidasMaterial": [], "partidasHoras": [] } ],
+  "page": 0, "size": 10, "totalElements": 37, "totalPages": 4 }
+```
+
+`size` refleja el tamaño aplicado (p. ej. `100` si se pidió `500`); sin resultados, `content` es `[]` y `totalElements`/`totalPages` son `0`. Los errores usan el formato estándar (p. ej. `Estatus no válido. Valores permitidos: BORRADOR, ENVIADA, RECHAZADA, APROBADA`).
+
 ### Formato de errores
 
 Todas las respuestas de error (400, 401, 403, 404, 405, 409, 500…), incluidas las de seguridad, usan el mismo cuerpo JSON (`Content-Type: application/json`), documentado en Swagger como esquema `ErrorResponse`:
