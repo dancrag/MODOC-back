@@ -1,6 +1,5 @@
 package com.modoc.domain.entity;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -9,9 +8,15 @@ import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 
-
+/**
+ * Registro de auditoría de una operación sobre una orden.
+ * ordenId se guarda como valor (sin relación JPA) para que el registro sobreviva al borrado de la orden.
+ */
 @Entity
-@Table(name = "bitacora")
+@Table(name = "bitacora", indexes = {
+        @Index(name = "idx_bitacora_folio", columnList = "folio"),
+        @Index(name = "idx_bitacora_fecha", columnList = "fecha_actividad")
+})
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
@@ -22,8 +27,11 @@ public class Bitacora {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
-    private String orden;
+    @Column(name = "orden_id", nullable = false)
+    private Long ordenId;
+
+    @Column(nullable = false, length = 20)
+    private String folio;
 
     @Column(nullable = false)
     private String usuario;
@@ -31,16 +39,24 @@ public class Bitacora {
     @Column(nullable = false)
     private String email;
 
-    @Column(name = "fecha_actividad")
+    @Column(name = "fecha_actividad", nullable = false)
     @Builder.Default
     private Instant fechaActividad = Instant.now();
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    @Schema(description = "Estatus de la orden (lo gestiona el flujo)", example = "BORRADOR", accessMode = Schema.AccessMode.READ_ONLY)
-    private EstatusOrden estado;
+    @Column(nullable = false, length = 20)
+    private TipoOperacion operacion;
 
-    @Column(nullable = false)
-    private String actividad;
+    /** Estado antes de la operación; null en CREACION. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "estado_anterior", length = 20)
+    private EstatusOrden estadoAnterior;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "estado_nuevo", nullable = false, length = 20)
+    private EstatusOrden estadoNuevo;
+
+    /** Información adicional opcional (ej: motivo de rechazo). */
+    @Column(length = 500)
+    private String detalle;
 }
