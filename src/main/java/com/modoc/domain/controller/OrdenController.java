@@ -3,16 +3,20 @@ package com.modoc.domain.controller;
 import com.modoc.domain.config.OpenApiConfig;
 import com.modoc.domain.dto.ErrorResponse;
 import com.modoc.domain.dto.OrdenDTO;
+import com.modoc.domain.dto.PaginaDTO;
+import com.modoc.domain.dto.PaginaOrdenesDTO;
 import com.modoc.domain.dto.PartidaHorasDTO;
 import com.modoc.domain.dto.PartidaMaterialDTO;
 import com.modoc.domain.dto.RechazarOrdenDTO;
+import com.modoc.domain.entity.EstatusOrden;
 import com.modoc.domain.entity.Orden;
+import com.modoc.domain.entity.TipoOrden;
 import com.modoc.domain.exception.ApiException;
 import com.modoc.domain.exception.OrdenNoEncontradaException;
 import com.modoc.domain.service.OrdenService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
-import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -23,7 +27,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
+import java.util.Arrays;
 import java.util.stream.Collectors;
 
 @RestController
@@ -40,22 +44,64 @@ public class OrdenController {
     }
     
     /**
-     * GET /api/ordenes - Obtiene todas las órdenes
+     * GET /api/ordenes - Lista órdenes paginadas y filtradas (en la base de datos)
      */
-    @Operation(summary = "Listar órdenes",
-            description = "Devuelve todas las órdenes con sus partidas y totales.")
+    @Operation(summary = "Listar órdenes (paginado y filtros)",
+            description = "Devuelve una página de órdenes con sus partidas y totales, de la más reciente a la más antigua "
+                    + "(fecha de solicitud descendente y, a igual fecha, id descendente). El paginado y los filtros se "
+                    + "aplican en la consulta a la base de datos. Todos los parámetros son opcionales y combinables.")
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Lista de órdenes",
-                    content = @Content(mediaType = "application/json", array = @ArraySchema(schema = @Schema(implementation = OrdenDTO.class)))),
+            @ApiResponse(responseCode = "200", description = "Página de órdenes (content vacío si no hay resultados)",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = PaginaOrdenesDTO.class))),
+            @ApiResponse(responseCode = "400", description = "Parámetros inválidos: page < 0, size < 1, page/size no numéricos "
+                    + "o estatus/tipo desconocidos",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
             @ApiResponse(responseCode = "401", description = "Sin token o token inválido", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     })
     @GetMapping
-    public ResponseEntity<List<OrdenDTO>> getAllOrdenes() {
-        List<Orden> ordenes = ordenService.getAllOrdenes();
-        List<OrdenDTO> ordenDTOs = ordenes.stream()
-                .map(this::mapToDTO)
-                .collect(Collectors.toList());
-        return ResponseEntity.ok(ordenDTOs);
+    public ResponseEntity<PaginaDTO<OrdenDTO>> getOrdenes(
+            @Parameter(in = ParameterIn.QUERY, description = "Número de página (empieza en 0)",
+                    schema = @Schema(type = "integer", format = "int32", minimum = "0", defaultValue = "0"))
+            @RequestParam(required = false) Integer page,
+            @Parameter(in = ParameterIn.QUERY, description = "Tamaño de página; los valores mayores a 100 se limitan a 100",
+                    schema = @Schema(type = "integer", format = "int32", minimum = "1", maximum = "100", defaultValue = "10"))
+            @RequestParam(required = false) Integer size,
+            @Parameter(in = ParameterIn.QUERY, description = "Coincidencia parcial con el proveedor, sin distinguir mayúsculas "
+                    + "(se recortan espacios; en blanco = sin filtro)", example = "acme")
+            @RequestParam(required = false) String proveedor,
+            @Parameter(in = ParameterIn.QUERY, description = "Estatus exacto (en blanco = sin filtro)",
+                    schema = @Schema(type = "string", allowableValues = {"BORRADOR", "ENVIADA", "RECHAZADA", "APROBADA"}))
+            @RequestParam(required = false) String estatus,
+            @Parameter(in = ParameterIn.QUERY, description = "Tipo exacto (en blanco = sin filtro)",
+                    schema = @Schema(type = "string", allowableValues = {"COMPRA", "SERVICIO", "MIXTA"}))
+            @RequestParam(required = false) String tipo) {
+        int numeroPagina = page == null ? 0 : page;
+        int tamano = size == null ? OrdenService.TAMANO_PAGINA_POR_DEFECTO : size;
+        if (numeroPagina < 0) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "El parámetro 'page' debe ser mayor o igual a 0");
+        }
+        if (tamano < 1) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "El parámetro 'size' debe ser mayor o igual a 1");
+        }
+        EstatusOrden filtroEstatus = enumOpcional(EstatusOrden.class, estatus, "Estatus");
+        TipoOrden filtroTipo = enumOpcional(TipoOrden.class, tipo, "Tipo");
+        return ResponseEntity.ok(PaginaDTO.de(
+                ordenService.buscarOrdenes(proveedor, filtroEstatus, filtroTipo, numeroPagina, tamano),
+                this::mapToDTO));
+    }
+
+    /** Valor exacto del enum (sensible a mayúsculas); null o en blanco = sin filtro; desconocido = 400. */
+    private static <E extends Enum<E>> E enumOpcional(Class<E> tipo, String valor, String nombre) {
+        if (valor == null || valor.isBlank()) {
+            return null;
+        }
+        for (E constante : tipo.getEnumConstants()) {
+            if (constante.name().equals(valor.trim())) {
+                return constante;
+            }
+        }
+        String permitidos = Arrays.stream(tipo.getEnumConstants()).map(Enum::name).collect(Collectors.joining(", "));
+        throw new ApiException(HttpStatus.BAD_REQUEST, nombre + " no válido. Valores permitidos: " + permitidos);
     }
     
     /**

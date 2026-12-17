@@ -179,6 +179,7 @@ class OrdenServiceTest {
         when(ordenRepository.findById(1L)).thenReturn(Optional.of(orden));
 
         assertThrows(IllegalStateException.class, () -> ordenService.deleteOrden(1L));
-        verify(ordenRepository, never()).delete(any());
+        // any(Orden.class): JpaSpecificationExecutor también declara delete(DeleteSpecification)
+        verify(ordenRepository, never()).delete(any(Orden.class));
     }
 }
