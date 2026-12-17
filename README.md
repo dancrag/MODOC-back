@@ -3,6 +3,19 @@
 API REST (Spring Boot 4, Java 21) del módulo de **Órdenes de Compra y Servicio**.
 Para ejecutar con Docker/MySQL consulta [DOCKER.md](DOCKER.md).
 
+## Colección Postman
+
+Importa [MODOC.postman_collection.json](postman/MODOC.postman_collection.json).
+En las variables de la colección configura `baseUrl`, `usuario` y `password`;
+no compartas ni exportes credenciales o tokens. Ejecuta **Login** para guardar
+el token y **Crear orden** para guardar `ordenId`, o asigna el ID manualmente.
+
+Usa una base de pruebas: las peticiones de creación, edición, cambio de estado y
+eliminación modifican datos. Los flujos de aprobación y rechazo son alternativos,
+por lo que no debe ejecutarse toda la colección en secuencia sin revisar los
+estados. La descarga PDF requiere una orden aprobada; utiliza **Send and Download**.
+Para verificar la colección localmente, ejecuta `node postman/test-coleccion.cjs`.
+
 ## Documentación de la API (Swagger)
 
 La documentación OpenAPI se genera automáticamente (springdoc) y es pública (no requiere token) tanto en local como en Docker:

@@ -1,0 +1,174 @@
+{
+  "info": {
+    "name": "MODOC Backend",
+    "description": "Configura baseUrl, usuario y password en las variables de la colección. Ejecuta Login para guardar el token y Crear orden para guardar ordenId. Usa una base de pruebas: crear, actualizar, enviar, aprobar, rechazar, corregir y eliminar modifican datos. Los flujos de aprobación y rechazo son alternativos; no ejecutes toda la colección en secuencia sin revisar los estados. El endpoint PDF requiere una orden APROBADA. En Postman usa Send and Download para guardar el PDF.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080", "type": "string" },
+    { "key": "usuario", "value": "", "type": "string" },
+    { "key": "password", "value": "", "type": "string" },
+    { "key": "token", "value": "", "type": "string" },
+    { "key": "ordenId", "value": "", "type": "string" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "Autenticación",
+      "item": [
+        {
+          "name": "Login",
+          "event": [
+            { "listen": "prerequest", "script": { "type": "text/javascript", "exec": [
+              "pm.request.body.update(JSON.stringify({ usuario: pm.variables.get('usuario'), password: pm.variables.get('password') }));"
+            ] } },
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Login exitoso', () => pm.response.to.have.status(200));",
+            "if (pm.response.code === 200) {",
+            "  const body = pm.response.json();",
+            "  pm.test('El token existe', () => pm.expect(body.token).to.be.a('string').and.not.empty);",
+            "  if (typeof body.token === 'string' && body.token) pm.collectionVariables.set('token', body.token);",
+            "  else pm.collectionVariables.unset('token');",
+            "} else pm.collectionVariables.unset('token');"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"usuario\": \"{{usuario}}\",\n  \"password\": \"{{password}}\"\n}" },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Registrar usuario",
+          "event": [{ "listen": "prerequest", "script": { "type": "text/javascript", "exec": [
+            "const body = JSON.parse(pm.request.body.raw);",
+            "body.usuario = pm.variables.get('usuario');",
+            "body.password = pm.variables.get('password');",
+            "pm.request.body.update(JSON.stringify(body));"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "description": "Crea un usuario. Cambia usuario y email si ya existen.",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"usuario\": \"\",\n  \"email\": \"usuario@example.com\",\n  \"password\": \"\",\n  \"rol\": \"COMPRADOR\"\n}" },
+            "url": "{{baseUrl}}/auth/register"
+          }
+        },
+        { "name": "Usuario actual", "request": { "method": "GET", "url": "{{baseUrl}}/auth/me" } },
+        {
+          "name": "Cerrar sesión",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "description": "El servidor no invalida el JWT. Elimina manualmente la variable token si ya no la necesitas.",
+            "url": "{{baseUrl}}/auth/logout"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Órdenes",
+      "item": [
+        {
+          "name": "Listar órdenes",
+          "request": {
+            "method": "GET",
+            "description": "Los filtros proveedor, estatus y tipo son opcionales.",
+            "url": {
+              "raw": "{{baseUrl}}/api/ordenes?page=0&size=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "ordenes"],
+              "query": [
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "10" },
+                { "key": "proveedor", "value": "", "disabled": true },
+                { "key": "estatus", "value": "ENVIADA", "disabled": true },
+                { "key": "tipo", "value": "COMPRA", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Crear orden",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Orden creada', () => pm.response.to.have.status(201));",
+            "if (pm.response.code === 201) {",
+            "  const body = pm.response.json();",
+            "  pm.test('La orden tiene ID', () => pm.expect(body.id).to.be.a('number'));",
+            "  if (typeof body.id === 'number') pm.collectionVariables.set('ordenId', String(body.id));",
+            "  else pm.collectionVariables.unset('ordenId');",
+            "} else pm.collectionVariables.unset('ordenId');"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "description": "Crea una orden BORRADOR. Las fechas son de ejemplo y pueden editarse.",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"tipo\": \"COMPRA\",\n  \"proveedor\": \"Proveedor de ejemplo\",\n  \"fechaSolicitud\": \"2025-01-15\",\n  \"fechaRequerida\": \"2025-01-30\",\n  \"observaciones\": \"Entrega en almacén\",\n  \"partidasMaterial\": [\n    { \"descripcion\": \"Tornillos\", \"cantidad\": 10, \"unidad\": \"PZA\", \"precioUnitario\": 12.50 }\n  ],\n  \"partidasHoras\": []\n}" },
+            "url": "{{baseUrl}}/api/ordenes"
+          }
+        },
+        { "name": "Obtener orden", "request": { "method": "GET", "url": "{{baseUrl}}/api/ordenes/{{ordenId}}" } },
+        {
+          "name": "Actualizar orden",
+          "request": {
+            "method": "PUT",
+            "description": "Reemplaza datos y partidas; solo para BORRADOR.",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"tipo\": \"COMPRA\",\n  \"proveedor\": \"Proveedor actualizado\",\n  \"fechaSolicitud\": \"2025-01-15\",\n  \"fechaRequerida\": \"2025-02-01\",\n  \"observaciones\": \"Entrega actualizada\",\n  \"partidasMaterial\": [\n    { \"descripcion\": \"Tuercas\", \"cantidad\": 20, \"unidad\": \"PZA\", \"precioUnitario\": 5.50 }\n  ],\n  \"partidasHoras\": []\n}" },
+            "url": "{{baseUrl}}/api/ordenes/{{ordenId}}"
+          }
+        },
+        {
+          "name": "Eliminar orden",
+          "request": {
+            "method": "DELETE",
+            "description": "Elimina la orden indicada; solo para BORRADOR. Operación destructiva.",
+            "url": "{{baseUrl}}/api/ordenes/{{ordenId}}"
+          }
+        },
+        {
+          "name": "Enviar orden",
+          "request": { "method": "PUT", "description": "BORRADOR → ENVIADA; requiere al menos una partida.", "url": "{{baseUrl}}/api/ordenes/{{ordenId}}/enviar" }
+        },
+        {
+          "name": "Aprobar orden",
+          "request": { "method": "PUT", "description": "ENVIADA → APROBADA. Flujo alternativo a rechazar.", "url": "{{baseUrl}}/api/ordenes/{{ordenId}}/aprobar" }
+        },
+        {
+          "name": "Rechazar orden",
+          "request": {
+            "method": "PUT",
+            "description": "ENVIADA → RECHAZADA. Flujo alternativo a aprobar.",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"motivo\": \"Revisar el precio del proveedor\"\n}" },
+            "url": "{{baseUrl}}/api/ordenes/{{ordenId}}/rechazar"
+          }
+        },
+        {
+          "name": "Corregir orden",
+          "request": {
+            "method": "PUT",
+            "description": "RECHAZADA → BORRADOR; reemplaza datos y partidas.",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"tipo\": \"COMPRA\",\n  \"proveedor\": \"Proveedor corregido\",\n  \"fechaSolicitud\": \"2025-01-15\",\n  \"fechaRequerida\": \"2025-02-01\",\n  \"observaciones\": \"Precio corregido\",\n  \"partidasMaterial\": [\n    { \"descripcion\": \"Tornillos\", \"cantidad\": 10, \"unidad\": \"PZA\", \"precioUnitario\": 10.00 }\n  ],\n  \"partidasHoras\": []\n}" },
+            "url": "{{baseUrl}}/api/ordenes/{{ordenId}}/corregir"
+          }
+        },
+        {
+          "name": "Descargar PDF",
+          "request": {
+            "method": "GET",
+            "description": "Solo para APROBADA. Usa Send and Download para guardar el archivo.",
+            "header": [{ "key": "Accept", "value": "application/pdf" }],
+            "url": "{{baseUrl}}/api/ordenes/{{ordenId}}/pdf"
+          }
+        }
+      ]
+    }
+  ]
+}
