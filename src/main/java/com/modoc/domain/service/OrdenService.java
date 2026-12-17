@@ -27,14 +27,20 @@ public class OrdenService {
     public static final int TAMANO_PAGINA_POR_DEFECTO = 10;
     /** Tamaño de página máximo: los valores mayores se limitan a este. */
     public static final int TAMANO_PAGINA_MAXIMO = 100;
+
+    public static String CREACION = "Creacion de orden de compra";
+    public static String ACTUALIZACION = "Se actualiza orden de compra";
+    public static String CAMBIO_ESTADO = "Cambio de estado de orden de compra";
     
     /** Más recientes primero; el id desempata para que el orden entre páginas sea estable. */
     private static final Sort ORDEN_RECIENTES = Sort.by(Sort.Order.desc("fechaSolicitud"), Sort.Order.desc("id"));
     
     private final OrdenRepository ordenRepository;
+    private final BitacoraService bitacoraService;
     
-    public OrdenService(OrdenRepository ordenRepository) {
+    public OrdenService(OrdenRepository ordenRepository, BitacoraService bitacoraService) {
         this.ordenRepository = ordenRepository;
+        this.bitacoraService = bitacoraService;
     }
     
     /**
@@ -63,6 +69,8 @@ public class OrdenService {
         
         // Totales calculados en el servidor (se ignoran los enviados por el cliente)
         calcularTotales(orden);
+
+        bitacoraService.insertarRegistro(usuarioAutenticado(), orden, CREACION);
         
         return ordenRepository.save(orden);
     }
@@ -92,14 +100,7 @@ public class OrdenService {
                 .orElse(0);
         return String.format("OC-%d-%04d", year, ultimo + 1);
     }
-    
-    /**
-     * Obtiene todas las órdenes
-     */
-    public List<Orden> getAllOrdenes() {
-        return ordenRepository.findAll();
-    }
-    
+
     /**
      * Busca órdenes paginadas y filtradas en la base de datos, más recientes primero.
      * El controlador valida page &gt;= 0 y size &gt;= 1; aquí size se limita a TAMANO_PAGINA_MAXIMO.
@@ -116,14 +117,7 @@ public class OrdenService {
     public Optional<Orden> getOrdenById(Long id) {
         return ordenRepository.findById(id);
     }
-    
-    /**
-     * Obtiene una orden por folio
-     */
-    public Optional<Orden> getOrdenByFolio(String folio) {
-        return ordenRepository.findByFolio(folio);
-    }
-    
+
     /**
      * Actualiza una orden (solo en estado BORRADOR)
      */
@@ -159,7 +153,9 @@ public class OrdenService {
             }
         }
         calcularTotales(orden);
-        
+
+        bitacoraService.insertarRegistro(usuarioAutenticado(), orden, ACTUALIZACION);
+
         return ordenRepository.save(orden);
     }
     
@@ -181,6 +177,9 @@ public class OrdenService {
         }
         
         orden.setEstatus(EstatusOrden.ENVIADA);
+
+        bitacoraService.insertarRegistro(usuarioAutenticado(), orden, CAMBIO_ESTADO);
+
         return ordenRepository.save(orden);
     }
     
@@ -189,7 +188,7 @@ public class OrdenService {
      */
     public Orden aprobarOrden(Long id) {
         Orden orden = ordenRepository.findById(id)
-                .orElseThrow(() -> new OrdenNoEncontradaException());
+                .orElseThrow(OrdenNoEncontradaException::new);
         
         if (!orden.getEstatus().equals(EstatusOrden.ENVIADA)) {
             throw new OperacionNoPermitidaException("Solo se pueden aprobar órdenes en estado ENVIADA");
@@ -200,6 +199,9 @@ public class OrdenService {
         // S26: se registra cuándo y quién aprobó (usuario del JWT, puesto por JwtAuthenticationFilter)
         orden.setFechaAprobacion(java.time.Instant.now());
         orden.setUsuarioAprobacion(usuarioAutenticado());
+
+        bitacoraService.insertarRegistro(usuarioAutenticado(), orden, CAMBIO_ESTADO);
+
         return ordenRepository.save(orden);
     }
     
@@ -231,6 +233,9 @@ public class OrdenService {
         
         orden.setEstatus(EstatusOrden.RECHAZADA);
         orden.setMotivoRechazo(motivo);
+
+        bitacoraService.insertarRegistro(usuarioAutenticado(), orden, CAMBIO_ESTADO);
+
         return ordenRepository.save(orden);
     }
     
@@ -256,6 +261,7 @@ public class OrdenService {
         orden.getPartidasMaterial().clear();
         if (ordenActualizada.getPartidasMaterial() != null) {
             for (var partida : ordenActualizada.getPartidasMaterial()) {
+                partida.setId(null);  // fuerza INSERT, evita "detached entity passed to persist"
                 partida.setOrden(orden);
                 orden.getPartidasMaterial().add(partida);
             }
@@ -264,6 +270,7 @@ public class OrdenService {
         orden.getPartidasHoras().clear();
         if (ordenActualizada.getPartidasHoras() != null) {
             for (var partida : ordenActualizada.getPartidasHoras()) {
+                partida.setId(null);  // fuerza INSERT, evita "detached entity passed to persist"
                 partida.setOrden(orden);
                 orden.getPartidasHoras().add(partida);
             }
@@ -272,6 +279,8 @@ public class OrdenService {
         orden.setEstatus(EstatusOrden.BORRADOR);
         orden.setMotivoRechazo(null);
         calcularTotales(orden);
+
+        bitacoraService.insertarRegistro(usuarioAutenticado(), orden, CAMBIO_ESTADO);
         
         return ordenRepository.save(orden);
     }
