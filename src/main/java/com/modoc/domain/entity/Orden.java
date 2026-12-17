@@ -7,6 +7,7 @@ import lombok.*;
 import org.hibernate.annotations.BatchSize;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -90,6 +91,16 @@ public class Orden {
     @Column(length = 500)
     @Schema(description = "Motivo del último rechazo (se asigna en /rechazar)", accessMode = Schema.AccessMode.READ_ONLY)
     private String motivoRechazo;
+    
+    // S26: datos de aprobación. Columnas opcionales (ddl-auto=update las agrega sin backfill):
+    // las órdenes aprobadas antes de este cambio quedan en null ("sin registro" en el PDF)
+    @Column(name = "fecha_aprobacion")
+    @Schema(description = "Instante de la aprobación (lo asigna /aprobar)", accessMode = Schema.AccessMode.READ_ONLY)
+    private Instant fechaAprobacion;
+    
+    @Column(name = "usuario_aprobacion", length = 100)
+    @Schema(description = "Usuario que aprobó la orden (lo asigna /aprobar)", accessMode = Schema.AccessMode.READ_ONLY)
+    private String usuarioAprobacion;
     
     // BatchSize: al listar una página, las partidas de todas sus órdenes se cargan en una sola
     // consulta por colección (sin N+1 y sin fetch join, que forzaría el paginado en memoria)

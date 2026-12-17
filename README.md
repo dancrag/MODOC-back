@@ -49,6 +49,16 @@ Orden: más recientes primero (`fechaSolicitud` descendente y, a igual fecha, `i
 
 `size` refleja el tamaño aplicado (p. ej. `100` si se pidió `500`); sin resultados, `content` es `[]` y `totalElements`/`totalPages` son `0`. Los errores usan el formato estándar (p. ej. `Estatus no válido. Valores permitidos: BORRADOR, ENVIADA, RECHAZADA, APROBADA`).
 
+### Datos de aprobación
+
+Al aprobar (`PUT /api/ordenes/{id}/aprobar`) se guardan `fechaAprobacion` (instante ISO-8601 en UTC, p. ej. `"2025-01-16T18:45:12.345Z"`) y `usuarioAprobacion` (usuario del token). Ambos campos de `OrdenDTO` son de solo lectura y valen `null` si la orden no está aprobada o se aprobó antes de registrar estos datos (columnas opcionales `fecha_aprobacion` y `usuario_aprobacion`, agregadas por `ddl-auto=update` sin rellenar datos previos).
+
+### Exportar orden a PDF (`GET /api/ordenes/{id}/pdf`)
+
+Solo para órdenes `APROBADA`. Responde `200` con `Content-Type: application/pdf` y `Content-Disposition: attachment; filename="OC-AAAA-NNNN.pdf"` (expuesta por CORS para que el frontend lea el nombre). El PDF (OpenPDF) incluye folio, estatus, proveedor, tipo, fechas, observaciones (`—` si no hay), los datos de aprobación (`Aprobada por: <usuario> el dd/MM/yyyy HH:mm`, hora de America/Mexico_City, o `Aprobación: sin registro`), las tablas de partidas de material y de horas (`Sin partidas` si están vacías) y subtotal, IVA (16%) y total con formato `$1,234.56`.
+
+Errores (formato estándar en JSON aunque se envíe `Accept: application/pdf`): orden no aprobada → `409` (`Solo se pueden exportar órdenes APROBADAS`); inexistente → `404` (`Orden no encontrada`); sin token → `401`; id no numérico → `400`.
+
 ### Formato de errores
 
 Todas las respuestas de error (400, 401, 403, 404, 405, 409, 500…), incluidas las de seguridad, usan el mismo cuerpo JSON (`Content-Type: application/json`), documentado en Swagger como esquema `ErrorResponse`:

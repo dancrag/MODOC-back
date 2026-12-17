@@ -11,6 +11,8 @@ import com.modoc.domain.repository.OrdenSpecifications;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -195,7 +197,20 @@ public class OrdenService {
         
         orden.setEstatus(EstatusOrden.APROBADA);
         orden.setMotivoRechazo(null); // Limpiar motivo si había rechazo previo
+        // S26: se registra cuándo y quién aprobó (usuario del JWT, puesto por JwtAuthenticationFilter)
+        orden.setFechaAprobacion(java.time.Instant.now());
+        orden.setUsuarioAprobacion(usuarioAutenticado());
         return ordenRepository.save(orden);
+    }
+    
+    /** Nombre del usuario autenticado (subject del JWT) o null si no hay autenticación. */
+    private static String usuarioAutenticado() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || auth.getName() == null || auth.getName().isBlank()
+                || "anonymousUser".equals(auth.getName())) {
+            return null;
+        }
+        return auth.getName();
     }
     
     /**
