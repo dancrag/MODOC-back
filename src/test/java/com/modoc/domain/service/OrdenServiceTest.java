@@ -111,6 +111,31 @@ class OrdenServiceTest {
     }
 
     @Test
+    @DisplayName("Aprobar orden registra fecha y usuario autenticado (S26); sin autenticación el usuario queda null")
+    void testAprobarOrdenRegistraFechaYUsuario() {
+        when(ordenRepository.findById(1L)).thenReturn(Optional.of(orden));
+        when(ordenRepository.save(any(Orden.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        try {
+            org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                    new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                            "autorizador", null, java.util.List.of()));
+            orden.setEstatus(EstatusOrden.ENVIADA);
+            java.time.Instant antes = java.time.Instant.now();
+            Orden resultado = ordenService.aprobarOrden(1L);
+            assertEquals("autorizador", resultado.getUsuarioAprobacion());
+            assertNotNull(resultado.getFechaAprobacion());
+            assertFalse(resultado.getFechaAprobacion().isBefore(antes));
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+
+        orden.setEstatus(EstatusOrden.ENVIADA);
+        Orden sinUsuario = ordenService.aprobarOrden(1L);
+        assertNull(sinUsuario.getUsuarioAprobacion());
+        assertNotNull(sinUsuario.getFechaAprobacion());
+    }
+
+    @Test
     @DisplayName("Rechazar orden: ENVIADA → RECHAZADA con motivo")
     void testRechazarOrden() {
         orden.setEstatus(EstatusOrden.ENVIADA);

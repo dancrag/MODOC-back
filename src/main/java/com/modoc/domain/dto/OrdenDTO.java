@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.ArrayList;
@@ -40,6 +41,13 @@ public class OrdenDTO {
     private BigDecimal total;
     @Schema(description = "Motivo del último rechazo (si aplica)", example = "El proveedor no está dado de alta")
     private String motivoRechazo;
+    @Schema(description = "Instante de la aprobación en ISO-8601 UTC (Instant). Null si la orden no está aprobada "
+            + "o se aprobó antes de registrar este dato", example = "2025-01-16T18:45:12.345Z", format = "date-time",
+            nullable = true, accessMode = Schema.AccessMode.READ_ONLY)
+    private Instant fechaAprobacion;
+    @Schema(description = "Usuario que aprobó la orden. Null si no está aprobada o se aprobó antes de registrar este dato",
+            example = "autorizador", nullable = true, accessMode = Schema.AccessMode.READ_ONLY)
+    private String usuarioAprobacion;
     
     @Builder.Default
     @Schema(description = "Partidas de material")

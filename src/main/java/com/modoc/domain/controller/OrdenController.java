@@ -13,6 +13,7 @@ import com.modoc.domain.entity.Orden;
 import com.modoc.domain.entity.TipoOrden;
 import com.modoc.domain.exception.ApiException;
 import com.modoc.domain.exception.OrdenNoEncontradaException;
+import com.modoc.domain.service.OrdenPdfService;
 import com.modoc.domain.service.OrdenService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -23,7 +24,10 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -32,15 +36,20 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/ordenes")
-@CrossOrigin(origins = {"http://localhost:4200", "http://localhost:3000"})
+@CrossOrigin(origins = {"http://localhost:4200", "http://localhost:3000"}, exposedHeaders = HttpHeaders.CONTENT_DISPOSITION)
 @Tag(name = "Órdenes", description = "Órdenes de compra y servicio. Flujo: BORRADOR → ENVIADA → (APROBADA | RECHAZADA → BORRADOR)")
 @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 public class OrdenController {
     
-    private final OrdenService ordenService;
+    /** Mensaje del 409 al exportar una orden que no está APROBADA. */
+    public static final String MENSAJE_PDF_NO_APROBADA = "Solo se pueden exportar órdenes APROBADAS";
     
-    public OrdenController(OrdenService ordenService) {
+    private final OrdenService ordenService;
+    private final OrdenPdfService ordenPdfService;
+    
+    public OrdenController(OrdenService ordenService, OrdenPdfService ordenPdfService) {
         this.ordenService = ordenService;
+        this.ordenPdfService = ordenPdfService;
     }
     
     /**
@@ -122,6 +131,39 @@ public class OrdenController {
         return ordenService.getOrdenById(id)
                 .map(orden -> ResponseEntity.ok(mapToDTO(orden)))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, OrdenNoEncontradaException.MENSAJE));
+    }
+    
+    /**
+     * GET /api/ordenes/{id}/pdf - Exporta a PDF una orden APROBADA (S25)
+     */
+    @Operation(summary = "Exportar orden a PDF",
+            description = "Descarga el PDF de una orden APROBADA con sus datos, partidas de material y de horas, "
+                    + "subtotal, IVA (16 %), total y datos de aprobación. El nombre del archivo es el folio "
+                    + "(Content-Disposition: attachment; filename=\"OC-AAAA-NNNN.pdf\"). Los errores responden "
+                    + "en JSON con el formato estándar aunque la petición envíe Accept: application/pdf.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "PDF de la orden (descarga)",
+                    content = @Content(mediaType = MediaType.APPLICATION_PDF_VALUE,
+                            schema = @Schema(type = "string", format = "binary"))),
+            @ApiResponse(responseCode = "400", description = "El id no es numérico",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "401", description = "Sin token o token inválido", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "404", description = "La orden no existe", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "409", description = "La orden no está APROBADA", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    @GetMapping("/{id}/pdf")
+    public ResponseEntity<byte[]> exportarPdf(@Parameter(description = "Identificador de la orden", example = "1") @PathVariable Long id) {
+        Orden orden = ordenService.getOrdenById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, OrdenNoEncontradaException.MENSAJE));
+        if (orden.getEstatus() != EstatusOrden.APROBADA) {
+            throw new ApiException(HttpStatus.CONFLICT, MENSAJE_PDF_NO_APROBADA);
+        }
+        byte[] pdf = ordenPdfService.generar(orden);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment().filename(orden.getFolio() + ".pdf").build().toString())
+                .body(pdf);
     }
     
     /**
@@ -303,6 +345,8 @@ public class OrdenController {
                 .iva(orden.getIva())
                 .total(orden.getTotal())
                 .motivoRechazo(orden.getMotivoRechazo())
+                .fechaAprobacion(orden.getFechaAprobacion())
+                .usuarioAprobacion(orden.getUsuarioAprobacion())
                 .partidasMaterial(orden.getPartidasMaterial() != null 
                     ? orden.getPartidasMaterial().stream()
                         .map(p -> PartidaMaterialDTO.builder()
