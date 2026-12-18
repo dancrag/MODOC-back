@@ -1,6 +1,7 @@
 package com.modoc.domain.controller;
 
 import com.modoc.domain.dto.ErrorResponse;
+import com.modoc.domain.dto.AvatarRequest;
 import com.modoc.domain.dto.LoginRequest;
 import com.modoc.domain.dto.LoginResponse;
 import com.modoc.domain.dto.RegisterRequest;
@@ -95,6 +96,7 @@ public class AuthController {
                     .usuario(user.getUsuario())
                     .email(user.getEmail())
                     .rol(user.getRol().name())
+                    .avatar(user.getAvatar())
                     .build());
         } catch (RuntimeException e) {
             System.out.println("❌ Error en login: " + e.getMessage());
@@ -179,6 +181,31 @@ public class AuthController {
         }
     }
     
+    /**
+     * PUT /auth/avatar - Cambia el avatar del usuario autenticado
+     */
+    @Operation(summary = "Cambiar avatar",
+            description = "Actualiza el avatar del usuario dueño del token.",
+            security = @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH))
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Avatar actualizado",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = UsuarioResponse.class))),
+            @ApiResponse(responseCode = "400", description = "Avatar no válido", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "401", description = "Token inválido", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    @PutMapping("/avatar")
+    public ResponseEntity<UsuarioResponse> updateAvatar(
+            @RequestBody AvatarRequest request,
+            java.security.Principal principal) {
+        User user = userRepository.findByUsuario(principal.getName())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Usuario no encontrado"));
+        
+        user.setAvatar(request.getAvatar());
+        User updated = userRepository.save(user);
+        
+        return ResponseEntity.ok(UsuarioResponse.from(updated));
+    }
+
     /**
      * POST /auth/logout - Logout (cliente elimina token)
      */

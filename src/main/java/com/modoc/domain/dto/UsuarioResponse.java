@@ -1,5 +1,6 @@
 package com.modoc.domain.dto;
 
+import com.modoc.domain.entity.Avatar;
 import com.modoc.domain.entity.User;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
@@ -23,6 +24,9 @@ public class UsuarioResponse {
     private String rol;
     @Schema(description = "Indica si el usuario puede iniciar sesión", example = "true")
     private Boolean activo;
+    @Schema(description = "Avatar del usuario", example = "ROBOT",
+            allowableValues = {"HOMBRE_BIGOTE", "DINOSAURIO_LENTES", "ROBOT", "PINGUINO_TATUAJES"})
+    private Avatar avatar;
 
     public static UsuarioResponse from(User user) {
         return UsuarioResponse.builder()
@@ -31,6 +35,7 @@ public class UsuarioResponse {
                 .email(user.getEmail())
                 .rol(user.getRol() != null ? user.getRol().name() : null)
                 .activo(user.getActivo())
+                .avatar(user.getAvatar())
                 .build();
     }
 }

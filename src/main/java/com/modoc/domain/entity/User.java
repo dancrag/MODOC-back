@@ -37,4 +37,8 @@ public class User {
     @Column(nullable = false)
     @Builder.Default
     private Boolean activo = true;
+    
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private Avatar avatar;
 }

@@ -1,5 +1,6 @@
 package com.modoc.domain.dto;
 
+import com.modoc.domain.entity.Avatar;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 
@@ -18,4 +19,7 @@ public class LoginResponse {
     private String email;
     @Schema(description = "Rol del usuario", example = "COMPRADOR", allowableValues = {"COMPRADOR", "AUTORIZADOR"})
     private String rol;
+    @Schema(description = "Avatar del usuario", example = "ROBOT",
+            allowableValues = {"HOMBRE_BIGOTE", "DINOSAURIO_LENTES", "ROBOT", "PINGUINO_TATUAJES"})
+    private Avatar avatar;
 }
