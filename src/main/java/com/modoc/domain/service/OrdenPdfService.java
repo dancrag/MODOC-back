@@ -8,6 +8,7 @@ import org.openpdf.text.DocumentException;
 import org.openpdf.text.Element;
 import org.openpdf.text.Font;
 import org.openpdf.text.FontFactory;
+import org.openpdf.text.Image;
 import org.openpdf.text.PageSize;
 import org.openpdf.text.Paragraph;
 import org.openpdf.text.Phrase;
@@ -16,10 +17,14 @@ import org.openpdf.text.pdf.BaseFont;
 import org.openpdf.text.pdf.PdfPCell;
 import org.openpdf.text.pdf.PdfPTable;
 import org.openpdf.text.pdf.PdfWriter;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.awt.Color;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
@@ -36,9 +41,13 @@ import java.util.Locale;
  * Los importes, subtotal, IVA y total son los guardados en la orden (no se recalculan aquí).
  * Moneda estilo es-MX: "$1,234.56". Fechas dd/MM/yyyy; la aprobación se muestra en hora del
  * centro de México (America/Mexico_City) como dd/MM/yyyy HH:mm.
+ * El encabezado lleva el logo de MODOC a la izquierda del título; si el recurso del logo no
+ * existe o no se puede leer, el PDF se genera sin logo y se registra una advertencia.
  */
 @Service
 public class OrdenPdfService {
+
+    private static final Logger log = LoggerFactory.getLogger(OrdenPdfService.class);
 
     public static final String TITULO = "MODOC — Orden de Compra";
     public static final String SIN_DATO = "—";
@@ -54,6 +63,24 @@ public class OrdenPdfService {
         // es-MX usa coma para miles y punto decimal; se fijan para no depender de la versión de CLDR
         SIMBOLOS_MX.setGroupingSeparator(',');
         SIMBOLOS_MX.setDecimalSeparator('.');
+    }
+
+    /** Logo del encabezado, en el classpath (src/main/resources). */
+    public static final String RECURSO_LOGO = "pdf/logo-modoc.jpg";
+
+    /** Tamaño máximo del logo en el encabezado (puntos); se conserva la proporción. */
+    private static final float LOGO_ANCHO_MAX = 75f;
+    private static final float LOGO_ALTO_MAX = 50f;
+
+    private final String recursoLogo;
+
+    public OrdenPdfService() {
+        this(RECURSO_LOGO);
+    }
+
+    /** Permite indicar otro recurso para el logo (pruebas). */
+    OrdenPdfService(String recursoLogo) {
+        this.recursoLogo = recursoLogo;
     }
 
     private final Font fuenteTitulo = fuente(18, Font.BOLD);
@@ -100,10 +127,7 @@ public class OrdenPdfService {
             documento.addTitle(TITULO + " " + orden.getFolio());
             documento.open();
 
-            Paragraph titulo = new Paragraph(TITULO, fuenteTitulo);
-            titulo.setAlignment(Element.ALIGN_CENTER);
-            titulo.setSpacingAfter(12);
-            documento.add(titulo);
+            documento.add(encabezado());
 
             dato(documento, "Folio", orden.getFolio());
             dato(documento, "Estatus", orden.getEstatus() == null ? SIN_DATO : orden.getEstatus().name());
@@ -168,6 +192,42 @@ public class OrdenPdfService {
             }
         }
         return salida.toByteArray();
+    }
+
+    /** Encabezado sin bordes: logo a la izquierda y título centrado; sin logo, solo el título. */
+    private PdfPTable encabezado() {
+        Image logo = cargarLogo();
+        PdfPTable tabla = logo == null ? new PdfPTable(1) : new PdfPTable(new float[]{1.2f, 6f});
+        tabla.setWidthPercentage(100);
+        tabla.setSpacingAfter(12);
+        if (logo != null) {
+            logo.scaleToFit(LOGO_ANCHO_MAX, LOGO_ALTO_MAX);
+            PdfPCell celdaLogo = new PdfPCell(logo, false);
+            celdaLogo.setBorder(Rectangle.NO_BORDER);
+            celdaLogo.setHorizontalAlignment(Element.ALIGN_LEFT);
+            celdaLogo.setVerticalAlignment(Element.ALIGN_MIDDLE);
+            tabla.addCell(celdaLogo);
+        }
+        PdfPCell celdaTitulo = new PdfPCell(new Phrase(TITULO, fuenteTitulo));
+        celdaTitulo.setBorder(Rectangle.NO_BORDER);
+        celdaTitulo.setHorizontalAlignment(Element.ALIGN_CENTER);
+        celdaTitulo.setVerticalAlignment(Element.ALIGN_MIDDLE);
+        tabla.addCell(celdaTitulo);
+        return tabla;
+    }
+
+    /** Lee el logo del classpath; null si no existe o no es una imagen válida. */
+    private Image cargarLogo() {
+        try (InputStream entrada = OrdenPdfService.class.getClassLoader().getResourceAsStream(recursoLogo)) {
+            if (entrada == null) {
+                log.warn("No se encontró el logo del PDF en el classpath: {}", recursoLogo);
+                return null;
+            }
+            return Image.getInstance(entrada.readAllBytes());
+        } catch (IOException | RuntimeException e) {
+            log.warn("No se pudo leer el logo del PDF ({}): {}", recursoLogo, e.getMessage());
+            return null;
+        }
     }
 
     private void dato(Document documento, String etiqueta, String valor) {
