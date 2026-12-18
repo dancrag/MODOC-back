@@ -195,22 +195,15 @@ public class AuthController {
     })
     @PutMapping("/avatar")
     public ResponseEntity<UsuarioResponse> updateAvatar(
-            @Parameter(hidden = true) @RequestHeader("Authorization") String authHeader,
-            @RequestBody AvatarRequest request) {
-        try {
-            String token = authHeader.replace("Bearer ", "");
-            String usuario = jwtTokenProvider.getUserFromToken(token);
-            
-            User user = userRepository.findByUsuario(usuario)
-                    .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
-            
-            user.setAvatar(request.getAvatar());
-            User updated = userRepository.save(user);
-            
-            return ResponseEntity.ok(UsuarioResponse.from(updated));
-        } catch (Exception e) {
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "Token inválido o expirado");
-        }
+            @RequestBody AvatarRequest request,
+            java.security.Principal principal) {
+        User user = userRepository.findByUsuario(principal.getName())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Usuario no encontrado"));
+        
+        user.setAvatar(request.getAvatar());
+        User updated = userRepository.save(user);
+        
+        return ResponseEntity.ok(UsuarioResponse.from(updated));
     }
 
     /**
