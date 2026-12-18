@@ -4,7 +4,6 @@ import com.modoc.domain.config.OpenApiConfig;
 import com.modoc.domain.dto.BitacoraDTO;
 import com.modoc.domain.dto.ErrorResponse;
 import com.modoc.domain.dto.PaginaDTO;
-import com.modoc.domain.entity.Rol;
 import com.modoc.domain.entity.TipoOperacion;
 import com.modoc.domain.exception.ApiException;
 import com.modoc.domain.service.BitacoraService;
@@ -19,9 +18,6 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
@@ -37,8 +33,6 @@ import java.util.stream.Collectors;
 @Tag(name = "Bitácora", description = "Consulta de la bitácora de operaciones sobre órdenes (solo AUTORIZADOR)")
 @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 public class BitacoraController {
-
-    private static final String ROL_AUTORIZADOR = "ROLE_" + Rol.AUTORIZADOR.name();
 
     private final BitacoraService bitacoraService;
 
@@ -81,8 +75,6 @@ public class BitacoraController {
             @RequestParam(required = false) String fechaDesde,
             @Parameter(in = ParameterIn.QUERY, description = "Hasta: AAAA-MM-DD incluye todo ese día; un instante ISO-8601 es exclusivo", example = "2025-01-31")
             @RequestParam(required = false) String fechaHasta) {
-        exigirAutorizador();
-
         int numeroPagina = page == null ? 0 : page;
         int tamano = size == null ? BitacoraService.TAMANO_PAGINA_POR_DEFECTO : size;
         if (numeroPagina < 0) {
@@ -101,16 +93,6 @@ public class BitacoraController {
         return ResponseEntity.ok(PaginaDTO.de(
                 bitacoraService.buscar(folio, email, filtroOperacion, desde, hasta, numeroPagina, tamano),
                 BitacoraDTO::de));
-    }
-
-    /** 403 (formato estándar vía GlobalExceptionHandler) si el usuario autenticado no es AUTORIZADOR. */
-    private static void exigirAutorizador() {
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        boolean autorizador = auth != null && auth.getAuthorities().stream()
-                .anyMatch(a -> ROL_AUTORIZADOR.equals(a.getAuthority()));
-        if (!autorizador) {
-            throw new AccessDeniedException("Solo AUTORIZADOR puede consultar la bitácora");
-        }
     }
 
     /** Valor exacto del enum; null o en blanco = sin filtro; desconocido = 400. */
