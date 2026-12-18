@@ -42,6 +42,9 @@ public class SecurityConfig {
             .csrf(csrf -> csrf.disable())
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(authz -> authz
+                // Endpoints de auth que requieren autenticación
+                .requestMatchers("/auth/me", "/auth/avatar").authenticated()
+                // El resto de auth (login, register, logout) es público
                 .requestMatchers("/auth/**").permitAll()
                 .requestMatchers("/h2-console/**").permitAll()
                 // Documentación OpenAPI / Swagger UI pública en todos los entornos
