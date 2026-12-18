@@ -48,6 +48,8 @@ public class SecurityConfig {
                 .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
                 // Permite que los errores reales (400, 500...) lleguen al cliente en lugar de convertirse en 403
                 .requestMatchers("/error").permitAll()
+                // Endpoints con autorización por rol (antes de /api/** genérico)
+                .requestMatchers("/api/bitacora/**").hasRole("AUTORIZADOR")
                 .requestMatchers("/api/**").authenticated()
                 .anyRequest().authenticated()
             )
